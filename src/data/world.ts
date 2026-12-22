@@ -79,7 +79,7 @@ export const WORLD_NODES: readonly WorldNode[] = [
   {
     id: 'act3_grind',
     act: 3,
-    name: 'Triage Hallway',
+    name: 'Akamon Courtyard',
     subtitle: 'Lv.9 Warm-Up',
     x: 61,
     y: 35,
@@ -92,7 +92,7 @@ export const WORLD_NODES: readonly WorldNode[] = [
   {
     id: 'act3_boss',
     act: 3,
-    name: 'Neon Tribunal',
+    name: 'Yasuda Auditorium',
     subtitle: 'Boss · Steven',
     x: 66,
     y: 53,

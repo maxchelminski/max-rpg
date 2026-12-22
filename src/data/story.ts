@@ -184,7 +184,7 @@ export const STORY_SCENES: Readonly<Record<string, StoryScene>> = {
       {
         speaker: 'Ethan (Major)',
         portrait: PORTRAIT_PATHS.ethan_major,
-        text: 'glad to have met you in the battlefield of ideas. take this loaf before steven burns the courthouse down',
+        text: 'glad to have met you in the battlefield of ideas. take this loaf before steven burns Yasuda Auditorium down',
         mood: 'smug',
       },
       {
@@ -197,7 +197,7 @@ export const STORY_SCENES: Readonly<Record<string, StoryScene>> = {
   },
   act3_intro: {
     id: 'act3_intro',
-    title: 'Act 3 · The Neon Tribunal',
+    title: 'Act 3 · Todai Campus',
     arena: 'neon_tribunal',
     recruitIds: ['alex'],
     nextEncounterId: 'act3_mob',
@@ -205,7 +205,7 @@ export const STORY_SCENES: Readonly<Record<string, StoryScene>> = {
       {
         speaker: 'Alex',
         portrait: PORTRAIT_PATHS.alex,
-        text: 'I got off a twelve-hour shift on the ambulance and somebody is yelling about court rules at 3 AM. You are well within your rights to throw them through a wall.',
+        text: 'I got off a twelve-hour shift on the ambulance and somebody is yelling about debate club rules outside Akamon Courtyard at 3 AM. You are well within your rights to throw them through a wall.',
         mood: 'neutral',
       },
       {
@@ -224,14 +224,14 @@ export const STORY_SCENES: Readonly<Record<string, StoryScene>> = {
   },
   act3_pre: {
     id: 'act3_pre',
-    title: 'Act 3 Boss · Steven',
+    title: 'Act 3 Boss · Steven & Debate Chimera',
     arena: 'neon_tribunal',
     nextEncounterId: 'act3_boss',
     lines: [
       {
         speaker: 'Steven',
         portrait: PORTRAIT_PATHS.steven,
-        text: 'ur just bad at arguing bro xd. 1510 SAT btw, court is in session for the liar champion trial',
+        text: 'ur just bad at arguing bro xd. 1510 SAT btw, Yasuda Auditorium is in session for the liar champion trial',
         mood: 'smug',
       },
       {
@@ -243,7 +243,7 @@ export const STORY_SCENES: Readonly<Record<string, StoryScene>> = {
       {
         speaker: 'MORAL VECTOR',
         portrait: MV_PORTRAIT,
-        text: 'Scorecard: Steven is flexing a high school standardized score while sitting on a 4× bar exam failure streak.',
+        text: 'Scorecard: Steven brought a Debate Chimera and is flexing a high school standardized score while sitting on a 4× bar exam failure streak.',
         mood: 'neutral',
       },
       {

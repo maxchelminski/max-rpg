@@ -142,15 +142,44 @@ function hasStatus(unit: Combatant, kind: StatusKind): boolean {
   return unit.statuses.some((s) => s.kind === kind);
 }
 
+function getStacks(unit: Combatant, kind: StatusKind): number {
+  const found = unit.statuses.find((s) => s.kind === kind);
+  return found ? (found.stacks ?? 1) : 0;
+}
+
+function isStackableStatus(kind: StatusKind): boolean {
+  return kind === 'atk_up' || kind === 'def_down';
+}
+
 function addOrRefreshStatus(
   unit: Combatant,
   kind: StatusKind,
   turns: number,
-): Combatant {
+): { readonly unit: Combatant; readonly stacks: number } {
+  const existing = unit.statuses.find((s) => s.kind === kind);
   const filtered = unit.statuses.filter((s) => s.kind !== kind);
+  if (isStackableStatus(kind)) {
+    const nextStacks = existing ? Math.min(3, (existing.stacks ?? 1) + 1) : 1;
+    const nextTurns = existing ? Math.max(existing.turns, turns) : turns;
+    const nextStatus: ActiveStatus =
+      nextStacks > 1
+        ? { kind, turns: nextTurns, stacks: nextStacks }
+        : { kind, turns: nextTurns };
+    return {
+      unit: {
+        ...unit,
+        statuses: [...filtered, nextStatus],
+      },
+      stacks: nextStacks,
+    };
+  }
+  const nextTurns = existing ? Math.max(existing.turns, turns) : turns;
   return {
-    ...unit,
-    statuses: [...filtered, { kind, turns }],
+    unit: {
+      ...unit,
+      statuses: [...filtered, { kind, turns: nextTurns }],
+    },
+    stacks: 1,
   };
 }
 
@@ -241,10 +270,10 @@ function computeDamage(
   bonusVs: ElementType | undefined,
 ): { readonly amount: number; readonly effective: 'weak' | 'normal' | 'resist'; readonly charged: boolean } {
   const matchup = getElementMultiplier(move.element, defender.element);
-  const atkBoost = hasStatus(attacker, 'atk_up') ? 1.3 : 1;
+  const atkBoost = hasStatus(attacker, 'atk_up') ? 1 + 0.25 * getStacks(attacker, 'atk_up') : 1;
   const charged = hasStatus(attacker, 'charged');
   const chargeBoost = charged ? 2 : 1;
-  const defMult = hasStatus(defender, 'def_down') ? 1.35 : 1;
+  const defMult = hasStatus(defender, 'def_down') ? 1 + 0.25 * getStacks(defender, 'def_down') : 1;
   const guardMult = hasStatus(defender, 'guard') ? 0.5 : 1;
   const bonusMult = bonusVs && defender.element === bonusVs ? 1.25 : 1;
 
@@ -333,7 +362,7 @@ function executeMove(
     vfx: move.vfx,
     element: move.element,
   });
-  emit(w, { kind: 'log', text: `${actor.name} uses ${move.name}!` });
+  emit(w, { kind: 'log', text: `${actor.name} used ${move.name}!` });
 
   const targets = resolveTargets(w, actor, move, preferredTargetId);
   const attackerNow = getUnit(w, actor.id);
@@ -444,8 +473,14 @@ function executeMove(
             continue;
           }
           if (Math.random() <= effect.chance) {
-            setUnit(w, addOrRefreshStatus(cur, effect.status, effect.turns));
-            emit(w, { kind: 'status_add', targetId: cur.id, status: effect.status });
+            const applied = addOrRefreshStatus(cur, effect.status, effect.turns);
+            setUnit(w, applied.unit);
+            emit(w, {
+              kind: 'status_add',
+              targetId: cur.id,
+              status: effect.status,
+              ...(applied.stacks > 1 ? { stacks: applied.stacks } : {}),
+            });
           }
         }
         break;
@@ -497,7 +532,7 @@ function executeItem(
   }
   const item = ITEMS[itemId];
   w.inventory[itemId] = count - 1;
-  emit(w, { kind: 'log', text: `${actor.name} uses ${item.name}!` });
+  emit(w, { kind: 'log', text: `${actor.name} used ${item.name}!` });
 
   const targets: Combatant[] =
     item.target === 'all_allies'
@@ -545,7 +580,8 @@ function executeItem(
         if (!cur.alive) {
           break;
         }
-        setUnit(w, addOrRefreshStatus(cur, 'charged', 2));
+        const charged = addOrRefreshStatus(cur, 'charged', 2);
+        setUnit(w, charged.unit);
         emit(w, { kind: 'status_add', targetId: cur.id, status: 'charged' });
         break;
       }
@@ -627,10 +663,9 @@ function checkMaxPhaseShift(w: WorkingState): void {
     return;
   }
 
-  let nextMax: Combatant = { ...maxUnit, phase: 2 };
-  nextMax = addOrRefreshStatus(nextMax, 'atk_up', 4);
-  nextMax = addOrRefreshStatus(nextMax, 'charged', 2);
-  setUnit(w, nextMax);
+  const maxAtk = addOrRefreshStatus({ ...maxUnit, phase: 2 }, 'atk_up', 4);
+  const maxCharged = addOrRefreshStatus(maxAtk.unit, 'charged', 2);
+  setUnit(w, maxCharged.unit);
 
   if (mvUnit) {
     const nextHp = mvUnit.alive
@@ -642,7 +677,12 @@ function checkMaxPhaseShift(w: WorkingState): void {
     }
   }
 
-  emit(w, { kind: 'status_add', targetId: maxUnit.id, status: 'atk_up' });
+  emit(w, {
+    kind: 'status_add',
+    targetId: maxUnit.id,
+    status: 'atk_up',
+    ...(maxAtk.stacks > 1 ? { stacks: maxAtk.stacks } : {}),
+  });
   emit(w, { kind: 'status_add', targetId: maxUnit.id, status: 'charged' });
   emit(w, {
     kind: 'phase_shift',
@@ -769,7 +809,11 @@ function tickEndOfRoundStatuses(w: WorkingState): void {
       if (s.turns <= 1) {
         emit(w, { kind: 'status_remove', targetId: updated.id, status: s.kind });
       } else {
-        nextStatuses.push({ kind: s.kind, turns: s.turns - 1 });
+        nextStatuses.push(
+          s.stacks !== undefined && s.stacks > 1
+            ? { kind: s.kind, turns: s.turns - 1, stacks: s.stacks }
+            : { kind: s.kind, turns: s.turns - 1 },
+        );
       }
     }
     setUnit(w, { ...updated, statuses: nextStatuses });
@@ -838,10 +882,10 @@ export function resolveRound(
           'guard',
           1,
         );
-        setUnit(w, guarded);
+        setUnit(w, guarded.unit);
         emit(w, { kind: 'status_add', targetId: actor.id, status: 'guard' });
         emit(w, { kind: 'heal', targetId: actor.id, amount: 8, resource: 'mp' });
-        emit(w, { kind: 'log', text: `${actor.name} guards (+8 MP)!` });
+        emit(w, { kind: 'log', text: `${actor.name} guarded (+8 MP)!` });
         break;
       }
       case 'item':

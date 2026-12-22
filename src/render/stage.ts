@@ -51,7 +51,7 @@ interface AmbientParticleField {
   readonly geometry: THREE.BufferGeometry;
   readonly count: number;
   readonly seeds: Float32Array;
-  readonly mode: 'embers' | 'dusk_motes' | 'holo_motes' | 'rain_spores' | 'summit_embers';
+  readonly mode: 'embers' | 'dusk_motes' | 'ginkgo_leaves' | 'rain_spores' | 'summit_embers';
 }
 
 interface BuiltArena {
@@ -213,19 +213,19 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
       };
     case 'neon_tribunal':
       return {
-        skyTop: 0x040612,
-        skyMid: 0x101738,
-        skyHorizon: 0x164e63,
-        cloudColor: 0x38bdf8,
-        cloudAmount: 0.28,
-        fogColor: 0x090e24,
-        fogDensity: 0.014,
-        hemiSky: 0x38bdf8,
-        hemiGround: 0x1e1b4b,
-        sunColor: 0xe0f2fe,
-        sunIntensity: 1.6,
-        flameCore: 0xa5f3fc,
-        flameOuter: 0xe11d48,
+        skyTop: 0x2a69ac,
+        skyMid: 0x6ca9e8,
+        skyHorizon: 0xfde2a6,
+        cloudColor: 0xfff8eb,
+        cloudAmount: 0.78,
+        fogColor: 0xe6be7e,
+        fogDensity: 0.0082,
+        hemiSky: 0xfff1d2,
+        hemiGround: 0xb68449,
+        sunColor: 0xffe6b0,
+        sunIntensity: 2.35,
+        flameCore: 0xfff3b0,
+        flameOuter: 0xf59e0b,
       };
     case 'bio_spire':
       return {
@@ -276,6 +276,137 @@ function createAmbientSpriteTexture(): THREE.CanvasTexture {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createGinkgoLeafTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.clearRect(0, 0, 64, 64);
+    const grad = ctx.createLinearGradient(12, 8, 52, 54);
+    grad.addColorStop(0, '#fef08a');
+    grad.addColorStop(0.55, '#facc15');
+    grad.addColorStop(1, '#d97706');
+    ctx.fillStyle = grad;
+
+    // Fan-shaped notched golden ginkgo biloba leaf + petiole stem
+    ctx.beginPath();
+    ctx.moveTo(32, 46);
+    ctx.quadraticCurveTo(10, 38, 10, 20);
+    ctx.quadraticCurveTo(20, 10, 29, 18);
+    ctx.lineTo(32, 25);
+    ctx.lineTo(35, 18);
+    ctx.quadraticCurveTo(44, 10, 54, 20);
+    ctx.quadraticCurveTo(54, 38, 32, 46);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(32, 45);
+    ctx.lineTo(35, 58);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createTodaiBrickTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.fillStyle = '#68271d';
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 12;
+    const cols = 6;
+    const rh = 256 / rows;
+    const cw = 256 / cols;
+    for (let r = 0; r < rows; r += 1) {
+      const shift = r % 2 === 0 ? 0 : cw * 0.5;
+      for (let c = -1; c <= cols; c += 1) {
+        const shade = ((r * 19 + c * 31) & 15) - 7;
+        const red = Math.min(188, Math.max(128, 158 + shade * 3));
+        const green = Math.min(82, Math.max(48, 63 + shade * 2));
+        const blue = Math.min(68, Math.max(38, 50 + shade));
+        ctx.fillStyle = `rgb(${String(red)},${String(green)},${String(blue)})`;
+        ctx.fillRect(c * cw + shift + 2, r * rh + 2, cw - 4, rh - 4);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 4);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createYasudaClockTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.clearRect(0, 0, 256, 256);
+    const dial = ctx.createRadialGradient(128, 128, 10, 128, 128, 118);
+    dial.addColorStop(0, '#fffbeb');
+    dial.addColorStop(0.82, '#fef3c7');
+    dial.addColorStop(1, '#d97706');
+    ctx.fillStyle = dial;
+    ctx.beginPath();
+    ctx.arc(128, 128, 118, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(128, 128, 110, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(128, 128, 92, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 12 hour markers
+    for (let h = 0; h < 12; h += 1) {
+      const a = (h / 12) * Math.PI * 2 - Math.PI * 0.5;
+      ctx.lineWidth = h % 3 === 0 ? 6 : 3.5;
+      ctx.beginPath();
+      ctx.moveTo(128 + Math.cos(a) * 76, 128 + Math.sin(a) * 76);
+      ctx.lineTo(128 + Math.cos(a) * 98, 128 + Math.sin(a) * 98);
+      ctx.stroke();
+    }
+
+    // Late-afternoon hands (~4:12)
+    ctx.strokeStyle = '#292524';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.lineTo(128 + Math.cos(0.72) * 56, 128 + Math.sin(0.72) * 56);
+    ctx.stroke();
+
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.lineTo(128 + Math.cos(-0.88) * 82, 128 + Math.sin(-0.88) * 82);
+    ctx.stroke();
+
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.arc(128, 128, 9, 0, Math.PI * 2);
+    ctx.fill();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -365,77 +496,75 @@ function createDaisTexture(theme: ArenaTheme): THREE.CanvasTexture {
       }
 
       case 'neon_tribunal': {
-        // Glossy dark obsidian courtroom floor with inlaid Golden Scales-of-Justice Emblem!
-        const grad = ctx.createRadialGradient(256, 256, 10, 256, 256, 256);
-        grad.addColorStop(0, '#131832');
-        grad.addColorStop(0.7, '#0a0d1d');
-        grad.addColorStop(1, '#050711');
+        // Sunlit University of Tokyo (Todai) Hongo Campus brick-and-granite courtyard dais with inlaid stone medallion ring!
+        const grad = ctx.createRadialGradient(256, 256, 16, 256, 256, 256);
+        grad.addColorStop(0, '#e3dcd0');
+        grad.addColorStop(0.42, '#cfc6b8');
+        grad.addColorStop(0.44, '#a64b38');
+        grad.addColorStop(0.82, '#8f3b2b');
+        grad.addColorStop(0.84, '#c7bfb2');
+        grad.addColorStop(1, '#afa698');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 512, 512);
 
-        // Subtle cyan courtroom grid lines
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.16)';
-        ctx.lineWidth = 1.5;
-        for (let g = 32; g < 512; g += 64) {
+        // Radial brick-and-granite courtyard paving courses & expansion joints
+        ctx.strokeStyle = 'rgba(72, 38, 28, 0.34)';
+        ctx.lineWidth = 2;
+        for (let r = 116; r <= 210; r += 16) {
           ctx.beginPath();
-          ctx.moveTo(g, 0);
-          ctx.lineTo(g, 512);
+          ctx.arc(256, 256, r, 0, Math.PI * 2);
           ctx.stroke();
+        }
+        for (let s = 0; s < 32; s += 1) {
+          const a = (s / 32) * Math.PI * 2;
           ctx.beginPath();
-          ctx.moveTo(0, g);
-          ctx.lineTo(512, g);
+          ctx.moveTo(256 + Math.cos(a) * 112, 256 + Math.sin(a) * 112);
+          ctx.lineTo(256 + Math.cos(a) * 214, 256 + Math.sin(a) * 214);
           ctx.stroke();
         }
 
-        // Inlaid Golden Concentric Tribunal Circles
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(256, 256, 224, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(256, 256, 196, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Inlaid Golden Scales-of-Justice Emblem centered on the obsidian floor!
-        ctx.strokeStyle = '#fbbf24';
-        ctx.fillStyle = '#fbbf24';
+        // Carved Mikage granite outer & inner medallion rings
+        ctx.strokeStyle = '#ebe5da';
         ctx.lineWidth = 8;
-
-        // Central pillar & pedestal base
-        ctx.beginPath();
-        ctx.moveTo(256, 126);
-        ctx.lineTo(256, 372);
-        ctx.stroke();
-        ctx.fillRect(196, 370, 120, 14);
-        ctx.fillRect(216, 356, 80, 14);
-
-        // Balance crossbeam
-        ctx.beginPath();
-        ctx.moveTo(132, 168);
-        ctx.quadraticCurveTo(256, 148, 380, 168);
-        ctx.stroke();
-
-        // Crown diamond
-        ctx.beginPath();
-        ctx.arc(256, 122, 14, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Twin suspended golden scale pans & chains
-        ctx.lineWidth = 3.5;
-        for (const px of [140, 372]) {
+        for (const rad of [214, 110]) {
           ctx.beginPath();
-          ctx.moveTo(px, 168);
-          ctx.lineTo(px - 34, 272);
-          ctx.moveTo(px, 168);
-          ctx.lineTo(px + 34, 272);
+          ctx.arc(256, 256, rad, 0, Math.PI * 2);
           ctx.stroke();
-
+        }
+        ctx.strokeStyle = '#b4823c';
+        ctx.lineWidth = 4;
+        for (const rad of [222, 102, 74]) {
           ctx.beginPath();
-          ctx.arc(px, 272, 42, 0, Math.PI);
+          ctx.arc(256, 256, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Inlaid Todai twin ginkgo-leaf stone & bronze medallion crest at center!
+        for (const flip of [-1, 1]) {
+          ctx.save();
+          ctx.translate(256, 256);
+          ctx.rotate(flip > 0 ? -0.35 : Math.PI - 0.35);
+          ctx.fillStyle = flip > 0 ? '#d9a441' : '#b88635';
+          ctx.beginPath();
+          ctx.moveTo(0, 8);
+          ctx.quadraticCurveTo(-48, -12, -44, -48);
+          ctx.quadraticCurveTo(-18, -62, -4, -42);
+          ctx.lineTo(0, -32);
+          ctx.lineTo(4, -42);
+          ctx.quadraticCurveTo(18, -62, 44, -48);
+          ctx.quadraticCurveTo(48, -12, 0, 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Scattered golden autumn ginkgo leaves across the courtyard paving
+        for (let i = 0; i < 34; i += 1) {
+          const ang = i * 2.399;
+          const rad = 45 + ((i * 37) % 192);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(250, 204, 21, 0.72)' : 'rgba(234, 179, 8, 0.65)';
+          ctx.beginPath();
+          ctx.arc(256 + Math.cos(ang) * rad, 256 + Math.sin(ang) * rad, 4.5, 0, Math.PI * 1.35);
           ctx.fill();
         }
         break;
@@ -558,13 +687,24 @@ function createTerrainTexture(theme: ArenaTheme): THREE.CanvasTexture {
         break;
       }
       case 'neon_tribunal': {
-        ctx.fillStyle = '#070a18';
+        // Todai Hongo Campus granite & warm red-brick promenade scattered with golden ginkgo leaves
+        ctx.fillStyle = '#a89f92';
         ctx.fillRect(0, 0, 256, 256);
-        ctx.strokeStyle = 'rgba(34,211,238,0.24)';
+        ctx.fillStyle = '#8f3f2f';
+        for (let y = 0; y < 256; y += 64) {
+          ctx.fillRect(0, y + 12, 256, 24);
+        }
+        ctx.strokeStyle = 'rgba(72, 58, 46, 0.32)';
         ctx.lineWidth = 2;
         for (let g = 0; g <= 256; g += 32) {
           ctx.strokeRect(g, 0, 32, 256);
           ctx.strokeRect(0, g, 256, 32);
+        }
+        for (let i = 0; i < 90; i += 1) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(250, 204, 21, 0.75)' : 'rgba(217, 119, 6, 0.62)';
+          ctx.beginPath();
+          ctx.arc((i * 71) % 256, (i * 137) % 256, 3 + (i % 4), 0, Math.PI * 1.4);
+          ctx.fill();
         }
         break;
       }
@@ -635,10 +775,10 @@ function createSculptedTerrainGeometry(theme: ArenaTheme): THREE.BufferGeometry 
           break;
         }
         case 'neon_tribunal': {
-          // Stepped cyber-courtroom amphitheater tiers descending/terracing outward
-          const tier = Math.floor((r - 7.0) / 4.2);
-          const backTier = z < -5 ? Math.min(2.2, (tier % 4) * 0.55) : -0.65 - (tier % 3) * 0.35;
-          h = -0.45 + blend * backTier;
+          // Sunlit Todai Hongo Campus terraced courtyard promenade & gentle ginkgo lawn berms
+          const lawnSwell = Math.sin(x * 0.14) * 0.28 + Math.cos(z * 0.15) * 0.22;
+          const backSteps = z < -7 ? Math.min(1.4, (-z - 7) * 0.065) : -0.18;
+          h = -0.34 + blend * (lawnSwell + backSteps);
           break;
         }
         case 'bio_spire': {
@@ -714,6 +854,11 @@ function isCasterOriginVfx(vfx: MoveDef['vfx']): boolean {
     case 'aura':
     case 'november_rain':
     case 'tea_sip':
+    case 'monster_can':
+    case 'pistachio_rush':
+    case 'stanley_doors':
+    case 'mute_vanish':
+    case 'gene_helix':
       return true;
     case 'slash':
     case 'vacuum':
@@ -741,6 +886,25 @@ function isCasterOriginVfx(vfx: MoveDef['vfx']): boolean {
     case 'chat_barrage':
     case 'spin_dash':
     case 'magelight':
+    case 'queue_pop':
+    case 'leather_shield':
+    case 'rollback_clock':
+    case 'doomer_cloud':
+    case 'surreal_text':
+    case 'cinema_reel':
+    case 'hyundai_drift':
+    case 'wrench_throw':
+    case 'leaf_vortex':
+    case 'med_cross':
+    case 'ems_triage':
+    case 'fuji_slash':
+    case 'halberd_cleave':
+    case 'soviet_anvil':
+    case 'wheat_aura':
+    case 'nord_cleave':
+    case 'gavel_slam':
+    case 'bio_plume':
+    case 'gaslight_wiki':
       return false;
     default:
       return assertNever(vfx);
@@ -771,6 +935,30 @@ function isSignatureVfx(vfx: MoveDef['vfx']): boolean {
     case 'chat_barrage':
     case 'spin_dash':
     case 'magelight':
+    case 'queue_pop':
+    case 'leather_shield':
+    case 'rollback_clock':
+    case 'doomer_cloud':
+    case 'surreal_text':
+    case 'monster_can':
+    case 'cinema_reel':
+    case 'hyundai_drift':
+    case 'pistachio_rush':
+    case 'wrench_throw':
+    case 'leaf_vortex':
+    case 'stanley_doors':
+    case 'med_cross':
+    case 'ems_triage':
+    case 'mute_vanish':
+    case 'fuji_slash':
+    case 'halberd_cleave':
+    case 'soviet_anvil':
+    case 'wheat_aura':
+    case 'nord_cleave':
+    case 'gavel_slam':
+    case 'gene_helix':
+    case 'bio_plume':
+    case 'gaslight_wiki':
       return true;
     case 'slash':
     case 'vacuum':
@@ -794,6 +982,10 @@ function isPhysicalLungeVfx(vfx: MoveDef['vfx']): boolean {
     case 'cat_claws':
     case 'defib_shock':
     case 'spin_dash':
+    case 'hyundai_drift':
+    case 'fuji_slash':
+    case 'halberd_cleave':
+    case 'nord_cleave':
       return true;
     case 'vacuum':
     case 'aura':
@@ -817,6 +1009,26 @@ function isPhysicalLungeVfx(vfx: MoveDef['vfx']): boolean {
     case 'bubbles':
     case 'chat_barrage':
     case 'magelight':
+    case 'queue_pop':
+    case 'leather_shield':
+    case 'rollback_clock':
+    case 'doomer_cloud':
+    case 'surreal_text':
+    case 'monster_can':
+    case 'cinema_reel':
+    case 'pistachio_rush':
+    case 'wrench_throw':
+    case 'leaf_vortex':
+    case 'stanley_doors':
+    case 'med_cross':
+    case 'ems_triage':
+    case 'mute_vanish':
+    case 'soviet_anvil':
+    case 'wheat_aura':
+    case 'gavel_slam':
+    case 'gene_helix':
+    case 'bio_plume':
+    case 'gaslight_wiki':
       return false;
     default:
       return assertNever(vfx);
@@ -830,6 +1042,8 @@ function isMultiHitCapableVfx(vfx: MoveDef['vfx']): boolean {
     case 'cat_claws':
     case 'bubbles':
     case 'chat_barrage':
+    case 'surreal_text':
+    case 'gaslight_wiki':
       return true;
     case 'slash':
     case 'vacuum':
@@ -855,6 +1069,28 @@ function isMultiHitCapableVfx(vfx: MoveDef['vfx']): boolean {
     case 'defib_shock':
     case 'spin_dash':
     case 'magelight':
+    case 'queue_pop':
+    case 'leather_shield':
+    case 'rollback_clock':
+    case 'doomer_cloud':
+    case 'monster_can':
+    case 'cinema_reel':
+    case 'hyundai_drift':
+    case 'pistachio_rush':
+    case 'wrench_throw':
+    case 'leaf_vortex':
+    case 'stanley_doors':
+    case 'med_cross':
+    case 'ems_triage':
+    case 'mute_vanish':
+    case 'fuji_slash':
+    case 'halberd_cleave':
+    case 'soviet_anvil':
+    case 'wheat_aura':
+    case 'nord_cleave':
+    case 'gavel_slam':
+    case 'gene_helix':
+    case 'bio_plume':
       return false;
     default:
       return assertNever(vfx);
@@ -888,6 +1124,7 @@ export class StageRenderer {
   private rafId: number | null = null;
   private lastTimeMs = 0;
   private elapsedSec = 0;
+  private playbackSpeed: 1 | 2 = 1;
   private disposed = false;
   private isWindowFocused = true;
   private isContextLost = false;
@@ -1051,6 +1288,14 @@ export class StageRenderer {
     this.renderSingleFrameIfPaused();
   }
 
+  public setPlaybackSpeed(mult: 1 | 2): void {
+    this.playbackSpeed = mult;
+  }
+
+  public getPlaybackSpeed(): 1 | 2 {
+    return this.playbackSpeed;
+  }
+
   public async playEvents(
     events: readonly BattleEvent[],
     stateAfter: BattleState,
@@ -1061,8 +1306,10 @@ export class StageRenderer {
       vfx: MoveDef['vfx'];
       element: ElementType;
       hits: number;
+      targetHitCounts: Map<UnitId, number>;
       spawnedCount: number;
       damagedTargets: Set<UnitId>;
+      signatureTargets: Set<UnitId>;
       damagePhaseClosed: boolean;
     } | null = null;
     let needsMoveGap = false;
@@ -1086,14 +1333,14 @@ export class StageRenderer {
             currentCast = null;
           }
           onEvent?.(ev);
-          await this.waitMs(450);
+          await this.waitMs(880);
           break;
         }
 
         case 'cast': {
           if (needsMoveGap) {
             this.actionFocusBias.set(0, 0, 0);
-            await this.waitMs(350);
+            await this.waitMs(550);
             if (this.isDisposed()) return;
           }
           needsMoveGap = true;
@@ -1103,8 +1350,10 @@ export class StageRenderer {
             vfx: ev.vfx,
             element: ev.element,
             hits: 0,
+            targetHitCounts: new Map<UnitId, number>(),
             spawnedCount: 0,
             damagedTargets: new Set<UnitId>(),
+            signatureTargets: new Set<UnitId>(),
             damagePhaseClosed: false,
           };
 
@@ -1113,12 +1362,12 @@ export class StageRenderer {
           const targetRig =
             upcomingTargetId !== null ? this.units.get(upcomingTargetId) : undefined;
 
-          // Announce move immediately ("X used Move Name!") and hold 520ms so player reads it cleanly
+          // Announce move ("X used Move Name!") and hold 850ms for unhurried Pokémon-style readability
           onEvent?.(ev);
           if (actorRig !== undefined) {
             this.nudgeCameraTowards(actorRig.root.position, 0.28);
           }
-          await this.waitMs(520);
+          await this.waitMs(850);
           if (this.isDisposed()) return;
 
           if (actorRig !== undefined) {
@@ -1144,12 +1393,13 @@ export class StageRenderer {
                 actorPos: actorRig.root.position,
               });
               currentCast.spawnedCount += 1;
-              await this.waitMs(650);
+              currentCast.signatureTargets.add(ev.actorId);
+              await this.waitMs(1100);
             } else {
-              await this.waitMs(260);
+              await this.waitMs(420);
             }
           } else {
-            await this.waitMs(260);
+            await this.waitMs(420);
           }
           break;
         }
@@ -1171,9 +1421,13 @@ export class StageRenderer {
           const element = currentCast?.element;
           const actorRig =
             currentCast !== null ? this.units.get(currentCast.actorId) : undefined;
+          let targetHitsNow = 1;
           if (currentCast !== null) {
             currentCast.hits += 1;
+            targetHitsNow = (currentCast.targetHitCounts.get(ev.targetId) ?? 0) + 1;
+            currentCast.targetHitCounts.set(ev.targetId, targetHitsNow);
             currentCast.damagedTargets.add(ev.targetId);
+            currentCast.signatureTargets.add(ev.targetId);
           }
 
           const bigHit = ev.effective === 'weak' || ev.charged;
@@ -1214,7 +1468,18 @@ export class StageRenderer {
 
           onEvent?.(ev);
           needsMoveGap = true;
-          const hitDelay = currentCast !== null && currentCast.hits > 1 ? 300 : 650;
+
+          const nextEv = events[i + 1];
+          const hasNextMultiHitOnSameTarget =
+            currentCast !== null &&
+            isMultiHitCapableVfx(currentCast.vfx) &&
+            nextEv?.kind === 'damage' &&
+            nextEv.targetId === ev.targetId;
+          const hitDelay = hasNextMultiHitOnSameTarget
+            ? 450
+            : targetHitsNow > 1
+              ? 850
+              : 1050;
           await this.waitMs(hitDelay);
           break;
         }
@@ -1224,6 +1489,7 @@ export class StageRenderer {
             currentCast.damagePhaseClosed = true;
           }
           const targetRig = this.units.get(ev.targetId);
+          let spawnedSignatureHeal = false;
           if (targetRig !== undefined) {
             if (ev.resource === 'hp' && ev.amount > 0) {
               targetRig.setAlive(true);
@@ -1236,14 +1502,22 @@ export class StageRenderer {
             if (currentCast !== null && currentCast.vfx === 'empathy') {
               this.vfx.spawn('empathy', origin, { element: currentCast.element });
               currentCast.spawnedCount += 1;
+              currentCast.signatureTargets.add(ev.targetId);
+              spawnedSignatureHeal = true;
             } else if (
               currentCast !== null &&
-              currentCast.spawnedCount === 0 &&
+              !currentCast.signatureTargets.has(ev.targetId) &&
               isSignatureVfx(currentCast.vfx) &&
               !isCasterOriginVfx(currentCast.vfx)
             ) {
-              this.vfx.spawn(currentCast.vfx, origin, { element: currentCast.element });
+              const actorRig = this.units.get(currentCast.actorId);
+              this.vfx.spawn(currentCast.vfx, origin, {
+                element: currentCast.element,
+                actorPos: actorRig?.root.position,
+              });
               currentCast.spawnedCount += 1;
+              currentCast.signatureTargets.add(ev.targetId);
+              spawnedSignatureHeal = true;
             } else {
               this.vfx.spawn('heal', origin, {
                 tintHex: ev.resource === 'mp' ? 0x38bdf8 : 0x34d399,
@@ -1253,7 +1527,7 @@ export class StageRenderer {
           }
           onEvent?.(ev);
           needsMoveGap = true;
-          await this.waitMs(580);
+          await this.waitMs(spawnedSignatureHeal ? 1050 : 940);
           break;
         }
 
@@ -1262,11 +1536,16 @@ export class StageRenderer {
             currentCast.damagePhaseClosed = true;
           }
           const targetRig = this.units.get(ev.targetId);
+          let spawnedSignatureStatus = false;
           if (targetRig !== undefined) {
             const list = this.unitStatuses.get(ev.targetId) ?? [];
+            const addedStatus: ActiveStatus =
+              ev.stacks !== undefined
+                ? { kind: ev.status, turns: 2, stacks: ev.stacks }
+                : { kind: ev.status, turns: 2 };
             const nextList: ActiveStatus[] = [
               ...list.filter((s) => s.kind !== ev.status),
-              { kind: ev.status, turns: 2 },
+              addedStatus,
             ];
             this.unitStatuses.set(ev.targetId, nextList);
             targetRig.setStatuses(nextList);
@@ -1280,7 +1559,7 @@ export class StageRenderer {
             );
             if (
               currentCast !== null &&
-              currentCast.spawnedCount === 0 &&
+              !currentCast.signatureTargets.has(ev.targetId) &&
               isSignatureVfx(currentCast.vfx) &&
               !isCasterOriginVfx(currentCast.vfx)
             ) {
@@ -1290,6 +1569,8 @@ export class StageRenderer {
                 actorPos: actorRig?.root.position,
               });
               currentCast.spawnedCount += 1;
+              currentCast.signatureTargets.add(ev.targetId);
+              spawnedSignatureStatus = true;
             } else if (isBuff) {
               const tintHex =
                 ev.status === 'charged'
@@ -1305,7 +1586,7 @@ export class StageRenderer {
           }
           onEvent?.(ev);
           needsMoveGap = true;
-          await this.waitMs(560);
+          await this.waitMs(spawnedSignatureStatus ? 1050 : 880);
           break;
         }
 
@@ -1321,7 +1602,7 @@ export class StageRenderer {
             targetRig.setStatuses(filtered);
           }
           onEvent?.(ev);
-          await this.waitMs(560);
+          await this.waitMs(880);
           break;
         }
 
@@ -1340,7 +1621,7 @@ export class StageRenderer {
             new THREE.Vector3(slotPos.x, 1.1, slotPos.z),
             { scale: 0.85 },
           );
-          await this.waitMs(220);
+          await this.waitMs(380);
           if (this.isDisposed()) return;
 
           const incoming = stateAfter.activeParty.find((c) => c.id === ev.inId);
@@ -1357,7 +1638,7 @@ export class StageRenderer {
               { tintHex: 0x38bdf8, scale: 0.85 },
             );
           }
-          await this.waitMs(380);
+          await this.waitMs(620);
           break;
         }
 
@@ -1375,7 +1656,7 @@ export class StageRenderer {
             unitRig.triggerAction('ko');
           }
           onEvent?.(ev);
-          await this.waitMs(720);
+          await this.waitMs(1050);
           break;
         }
 
@@ -1398,7 +1679,7 @@ export class StageRenderer {
             this.vfx.triggerScreenShake(0.4, 0.56);
           }
           onEvent?.(ev);
-          await this.waitMs(1350);
+          await this.waitMs(1750);
           break;
         }
 
@@ -1522,14 +1803,15 @@ export class StageRenderer {
       this.elapsedSec += rawDt;
 
       const { scaledDt, shakeOffset } = this.vfx.stepTiming(rawDt, this.elapsedSec);
+      const combatDt = scaledDt * this.playbackSpeed;
       this.updateCamera(rawDt, this.elapsedSec, shakeOffset);
       this.updateArena(scaledDt, this.elapsedSec);
 
       for (const rig of this.units.values()) {
-        rig.tick(scaledDt, this.elapsedSec, this.camera);
+        rig.tick(combatDt, this.elapsedSec, this.camera);
       }
 
-      this.vfx.tick(scaledDt, this.elapsedSec, this.camera);
+      this.vfx.tick(combatDt, this.elapsedSec, this.camera);
       this.renderer.render(this.scene, this.camera);
     };
 
@@ -1584,10 +1866,11 @@ export class StageRenderer {
 
   private waitMs(ms: number): Promise<void> {
     if (this.disposed) return Promise.resolve();
+    const scaledMs = Math.max(16, Math.round(ms / this.playbackSpeed));
     return new Promise((resolve) => {
       window.setTimeout(() => {
         resolve();
-      }, ms);
+      }, scaledMs);
     });
   }
 
@@ -1730,11 +2013,12 @@ export class StageRenderer {
           posAttr.setXYZ(i, x, y, z);
           break;
         }
-        case 'holo_motes': {
-          const cycle = ((sy + elapsed * (0.09 + sp * 0.11)) % 1.0 + 1.0) % 1.0;
-          const x = sx + Math.sin(elapsed * 0.7 + sp * 8.0) * 0.25;
-          const y = 0.2 + cycle * 6.8;
-          const z = sz;
+        case 'ginkgo_leaves': {
+          // Gently falling & fluttering golden autumn ginkgo leaves across Todai Hongo Campus
+          const cycle = ((sy + elapsed * (0.075 + sp * 0.06)) % 1.0 + 1.0) % 1.0;
+          const x = sx + Math.sin(elapsed * 0.85 + sp * 11.0 + cycle * 4.5) * 0.95;
+          const y = (1 - cycle) * 7.8 + 0.08;
+          const z = sz + Math.cos(elapsed * 0.65 + sp * 9.0) * 0.65;
           posAttr.setXYZ(i, x, y, z);
           break;
         }
@@ -1825,19 +2109,9 @@ export class StageRenderer {
       new THREE.MeshStandardMaterial({
         map: daisTex,
         bumpMap: daisTex,
-        bumpScale: theme === 'neon_tribunal' ? 0.01 : 0.03,
-        roughness:
-          theme === 'neon_tribunal'
-            ? 0.14
-            : theme === 'bio_spire'
-              ? 0.22
-              : 0.82,
-        metalness:
-          theme === 'neon_tribunal'
-            ? 0.88
-            : theme === 'bio_spire'
-              ? 0.76
-              : 0.08,
+        bumpScale: 0.028,
+        roughness: theme === 'bio_spire' ? 0.22 : 0.78,
+        metalness: theme === 'bio_spire' ? 0.76 : 0.08,
       }),
     );
     const daisFloor = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(6.8, 56)), daisFloorMat);
@@ -1848,14 +2122,14 @@ export class StageRenderer {
     const plinthColorByTheme: Readonly<Record<ArenaTheme, number>> = {
       bronze_ruins: 0xa6763b,
       agrarian_turnpike: 0x6b7280,
-      neon_tribunal: 0x0f172a,
+      neon_tribunal: 0xb5aba0,
       bio_spire: 0x1e293b,
       chelminski_summit: 0xb5884a,
     };
     const trimColorByTheme: Readonly<Record<ArenaTheme, number>> = {
       bronze_ruins: 0xcd7f32,
       agrarian_turnpike: 0x92400e,
-      neon_tribunal: 0xfbbf24,
+      neon_tribunal: 0xc59348,
       bio_spire: 0x10b981,
       chelminski_summit: 0xf59e0b,
     };
@@ -1863,17 +2137,17 @@ export class StageRenderer {
     const plinthMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: plinthColorByTheme[theme],
-        roughness: theme === 'neon_tribunal' || theme === 'bio_spire' ? 0.32 : 0.86,
-        metalness: theme === 'neon_tribunal' || theme === 'bio_spire' ? 0.75 : 0.1,
+        roughness: theme === 'bio_spire' ? 0.32 : 0.84,
+        metalness: theme === 'bio_spire' ? 0.75 : 0.08,
       }),
     );
     const daisTrimMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: trimColorByTheme[theme],
-        emissive: theme === 'bio_spire' ? 0x059669 : theme === 'neon_tribunal' ? 0x78350f : 0x000000,
+        emissive: theme === 'bio_spire' ? 0x059669 : 0x000000,
         emissiveIntensity: 0.6,
-        roughness: 0.28,
-        metalness: 0.85,
+        roughness: 0.32,
+        metalness: 0.72,
       }),
     );
 
@@ -1915,8 +2189,8 @@ export class StageRenderer {
     const terrainMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: terrainTex,
-        roughness: theme === 'neon_tribunal' ? 0.36 : 0.9,
-        metalness: theme === 'neon_tribunal' || theme === 'bio_spire' ? 0.45 : 0.04,
+        roughness: 0.88,
+        metalness: theme === 'bio_spire' ? 0.45 : 0.04,
       }),
     );
     const sculptedTerrain = new THREE.Mesh(
@@ -2424,173 +2698,533 @@ export class StageRenderer {
       }
 
       case 'neon_tribunal': {
-        particleMode = 'holo_motes';
-        particleColor = 0x38bdf8;
-        particleSize = 0.18;
+        // Act 3: Sunlit Late-Afternoon University of Tokyo (Todai) Hongo Campus Courtyard!
+        particleMode = 'ginkgo_leaves';
+        particleColor = 0xffffff;
+        particleSize = 0.34;
 
-        const obsidianMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x0b0f20, roughness: 0.16, metalness: 0.9 }),
+        const todaiBrickTex = trackTex(createTodaiBrickTexture());
+        const yasudaClockTex = trackTex(createYasudaClockTexture());
+
+        const redBrickMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: todaiBrickTex,
+            bumpMap: todaiBrickTex,
+            bumpScale: 0.025,
+            roughness: 0.82,
+            metalness: 0.05,
+          }),
         );
-        const darkMarbleMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x1e243b, roughness: 0.22, metalness: 0.45 }),
+        const limestoneMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xe7dfd3,
+            roughness: 0.72,
+            metalness: 0.06,
+          }),
         );
-        const frostedGlassMat = trackMat(
-          new THREE.MeshPhysicalMaterial({
-            color: 0x94a3b8,
-            transparent: true,
-            opacity: 0.42,
+        const graniteStepMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xc8bfb3,
+            roughness: 0.78,
+            metalness: 0.06,
+          }),
+        );
+        const archedWindowMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x3b2f2a,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.52,
+            roughness: 0.24,
+            metalness: 0.55,
+          }),
+        );
+        const clockFaceMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: yasudaClockTex,
+            emissive: 0xfde68a,
+            emissiveMap: yasudaClockTex,
+            emissiveIntensity: 0.95,
+            roughness: 0.25,
+          }),
+        );
+        const akamonCrimsonMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xb91c1c,
+            emissive: 0x3b0606,
+            emissiveIntensity: 0.2,
+            roughness: 0.36,
+            metalness: 0.14,
+          }),
+        );
+        const kawaraTileMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x222831,
+            roughness: 0.48,
+            metalness: 0.32,
+          }),
+        );
+        const darkTimberMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x3b261a,
+            roughness: 0.82,
+          }),
+        );
+        const shikkuiPlasterMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xf5f0e6,
+            roughness: 0.78,
+          }),
+        );
+        const goldHardwareMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0x78350f,
+            emissiveIntensity: 0.35,
             roughness: 0.28,
-            metalness: 0.1,
-            depthWrite: false,
+            metalness: 0.86,
           }),
         );
-        const cyanStripMat = trackMat(
+        const ginkgoBarkMat = trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0x22d3ee,
-            emissive: 0x06b6d4,
-            emissiveIntensity: 2.6,
+            color: 0x423024,
+            roughness: 0.9,
           }),
         );
-        const crimsonStripMat = trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0xf43f5e,
-            emissive: 0xe11d48,
-            emissiveIntensity: 2.6,
-          }),
-        );
-        const goldHoloMat = trackMat(
+        const ginkgoGoldBrightMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0xfacc15,
-            emissive: 0xd97706,
-            emissiveIntensity: 1.85,
+            emissive: 0xa16207,
+            emissiveIntensity: 0.22,
+            roughness: 0.72,
+          }),
+        );
+        const ginkgoGoldDeepMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xeab308,
+            emissive: 0x854d0e,
+            emissiveIntensity: 0.18,
+            roughness: 0.76,
+          }),
+        );
+        const castIronMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x232a31,
+            roughness: 0.46,
+            metalness: 0.78,
+          }),
+        );
+        const warmGlobeMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xfffbeb,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 1.65,
             roughness: 0.2,
-            metalness: 0.92,
           }),
         );
 
-        // Tall Backlit Frosted-Glass Pillars with Vertical Glowing Crimson / Cyan Strips!
-        const mullionGeo = trackGeo(new THREE.BoxGeometry(0.22, 6.4, 0.86));
-        const glassPanelGeo = trackGeo(new THREE.BoxGeometry(0.84, 6.1, 0.42));
-        const ledStripGeo = trackGeo(new THREE.BoxGeometry(0.14, 5.8, 0.54));
-        const capCrownGeo = trackGeo(new THREE.BoxGeometry(1.38, 0.34, 1.05));
+        // 1. Yasuda Auditorium–inspired Historic Red-Brick & Limestone Gothic-Revival Clocktower Facade (center-back)
+        const yasudaGroup = new THREE.Group();
+        yasudaGroup.position.set(1.1, -0.18, -13.6);
+        yasudaGroup.rotation.y = -0.05;
 
-        for (let i = 0; i < 6; i += 1) {
-          const angle = -Math.PI * 0.84 + (i / 5) * Math.PI * 0.68;
-          const px = Math.cos(angle) * 9.8;
-          const pz = Math.sin(angle) * 8.2 - 2.4;
+        // Wide curved/stepped auditorium red-brick wings + limestone coping
+        const mainAuditorium = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(10.8, 5.4, 3.6)),
+          redBrickMat,
+        );
+        mainAuditorium.position.set(0, 2.7, -0.6);
+        mainAuditorium.castShadow = true;
+        mainAuditorium.receiveShadow = true;
+        yasudaGroup.add(mainAuditorium);
 
-          const colGroup = new THREE.Group();
-          colGroup.position.set(px, 0, pz);
-          colGroup.lookAt(0, 0, 0);
+        const auditoriumParapet = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(11.1, 0.34, 3.84)),
+          limestoneMat,
+        );
+        auditoriumParapet.position.set(0, 5.52, -0.6);
+        yasudaGroup.add(auditoriumParapet);
 
-          for (const side of [-1, 1]) {
-            const mullion = new THREE.Mesh(mullionGeo, obsidianMat);
-            mullion.position.set(side * 0.52, 3.2, 0);
-            mullion.castShadow = true;
-            colGroup.add(mullion);
+        for (const side of [-1, 1]) {
+          const curvedWing = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(3.8, 4.5, 3.2)),
+            redBrickMat,
+          );
+          curvedWing.position.set(side * 6.6, 2.25, -0.1);
+          curvedWing.rotation.y = side * -0.22;
+          curvedWing.castShadow = true;
+          yasudaGroup.add(curvedWing);
+
+          const wingCoping = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(4.0, 0.28, 3.4)),
+            limestoneMat,
+          );
+          wingCoping.position.set(side * 6.6, 4.62, -0.1);
+          wingCoping.rotation.y = side * -0.22;
+          yasudaGroup.add(wingCoping);
+        }
+
+        // Vertical Gothic-Revival limestone buttress piers & tall arched auditorium windows
+        const buttressPierGeo = trackGeo(new THREE.BoxGeometry(0.36, 5.6, 0.54));
+        const tallWindowGeo = trackGeo(new THREE.BoxGeometry(0.74, 2.65, 0.14));
+        const windowArchCapGeo = trackGeo(
+          new THREE.CylinderGeometry(0.37, 0.37, 0.16, 14, 1, false, 0, Math.PI),
+        );
+        for (const bx of [-4.6, -3.1, -1.8, 1.8, 3.1, 4.6]) {
+          const pier = new THREE.Mesh(buttressPierGeo, limestoneMat);
+          pier.position.set(bx, 2.8, 1.22);
+          pier.castShadow = true;
+          yasudaGroup.add(pier);
+        }
+        for (const wx of [-3.85, -2.45, 2.45, 3.85]) {
+          const winPane = new THREE.Mesh(tallWindowGeo, archedWindowMat);
+          winPane.position.set(wx, 2.95, 1.21);
+          const winCap = new THREE.Mesh(windowArchCapGeo, archedWindowMat);
+          winCap.rotation.x = Math.PI * 0.5;
+          winCap.rotation.y = Math.PI * 0.5;
+          winCap.position.set(wx, 4.28, 1.21);
+          yasudaGroup.add(winPane, winCap);
+        }
+
+        // Grand 3-Arch Entrance Portico Arcade + Granite Steps
+        const porticoBox = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(5.2, 2.85, 1.85)),
+          redBrickMat,
+        );
+        porticoBox.position.set(0, 1.42, 1.55);
+        porticoBox.castShadow = true;
+        yasudaGroup.add(porticoBox);
+
+        const porticoCornice = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(5.48, 0.32, 2.06)),
+          limestoneMat,
+        );
+        porticoCornice.position.set(0, 2.98, 1.55);
+        yasudaGroup.add(porticoCornice);
+
+        const porticoArchGeo = trackGeo(new THREE.TorusGeometry(0.58, 0.13, 8, 18, Math.PI));
+        const archwayRecessGeo = trackGeo(new THREE.BoxGeometry(1.06, 1.95, 0.22));
+        for (const ax of [-1.55, 0, 1.55]) {
+          const recess = new THREE.Mesh(archwayRecessGeo, archedWindowMat);
+          recess.position.set(ax, 1.02, 2.44);
+          const stoneArch = new THREE.Mesh(porticoArchGeo, limestoneMat);
+          stoneArch.position.set(ax, 1.72, 2.48);
+          yasudaGroup.add(recess, stoneArch);
+        }
+
+        for (let st = 0; st < 3; st += 1) {
+          const stair = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(5.8 + st * 0.5, 0.18, 0.55)),
+            graniteStepMat,
+          );
+          stair.position.set(0, 0.09 + (2 - st) * 0.14, 2.68 + st * 0.44);
+          stair.receiveShadow = true;
+          yasudaGroup.add(stair);
+        }
+
+        // Towering Central Yasuda Gothic-Revival Clocktower + Glowing Clock Face!
+        const towerShaft = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(3.35, 10.4, 3.15)),
+          redBrickMat,
+        );
+        towerShaft.position.set(0, 5.2, -0.2);
+        towerShaft.castShadow = true;
+        yasudaGroup.add(towerShaft);
+
+        // Corner limestone Gothic pilasters & crenellated crown spires
+        const cornerPilasterGeo = trackGeo(new THREE.BoxGeometry(0.38, 10.7, 0.38));
+        const spireConeGeo = trackGeo(new THREE.ConeGeometry(0.28, 1.15, 6));
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const pilaster = new THREE.Mesh(cornerPilasterGeo, limestoneMat);
+            pilaster.position.set(sx * 1.66, 5.35, -0.2 + sz * 1.56);
+            yasudaGroup.add(pilaster);
+
+            const pinnacle = new THREE.Mesh(spireConeGeo, limestoneMat);
+            pinnacle.position.set(sx * 1.66, 11.25, -0.2 + sz * 1.56);
+            yasudaGroup.add(pinnacle);
+          }
+        }
+
+        // Twin vertical Gothic lancet windows below the clock face
+        const lancetGeo = trackGeo(new THREE.BoxGeometry(0.48, 2.4, 0.14));
+        for (const lx of [-0.58, 0.58]) {
+          const lancet = new THREE.Mesh(lancetGeo, archedWindowMat);
+          lancet.position.set(lx, 5.3, 1.4);
+          yasudaGroup.add(lancet);
+        }
+
+        // Upper octagonal/stepped belfry lantern crown
+        const belfryBelt = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(3.72, 0.36, 3.52)),
+          limestoneMat,
+        );
+        belfryBelt.position.set(0, 10.45, -0.2);
+        const belfryCrown = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(1.38, 1.56, 1.55, 8)),
+          redBrickMat,
+        );
+        belfryCrown.position.set(0, 11.35, -0.2);
+        const belfryCap = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(1.08, 1.48, 0.45, 8)),
+          limestoneMat,
+        );
+        belfryCap.position.set(0, 12.28, -0.2);
+        yasudaGroup.add(belfryBelt, belfryCrown, belfryCap);
+
+        // Glowing Yasuda Clock Face + Carved Limestone Bezel Ring!
+        const clockBezel = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(0.96, 0.12, 10, 32)),
+          limestoneMat,
+        );
+        clockBezel.position.set(0, 8.35, 1.42);
+        const clockDial = new THREE.Mesh(
+          trackGeo(new THREE.CircleGeometry(0.92, 32)),
+          clockFaceMat,
+        );
+        clockDial.position.set(0, 8.35, 1.46);
+        yasudaGroup.add(clockBezel, clockDial);
+
+        group.add(yasudaGroup);
+
+        // 2. Traditional Lacquer-Crimson Akamon (Red Gate) + Dark Tiled Curved Roof & Side Guardhouses (left-rear)
+        const akamonGroup = new THREE.Group();
+        akamonGroup.position.set(-7.15, -0.06, -6.85);
+        akamonGroup.rotation.y = 0.56;
+
+        // Main Edo-period Yakuimon crimson timber pillars & flanking secondary posts
+        const mainPillarGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.26, 3.85, 14));
+        const subPillarGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.18, 3.45, 12));
+        const foundationStoneGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.36, 0.24, 12));
+
+        for (const px of [-1.85, 1.85]) {
+          const plinthStone = new THREE.Mesh(foundationStoneGeo, graniteStepMat);
+          plinthStone.position.set(px, 0.12, 0);
+          const pillar = new THREE.Mesh(mainPillarGeo, akamonCrimsonMat);
+          pillar.position.set(px, 2.04, 0);
+          pillar.castShadow = true;
+          akamonGroup.add(plinthStone, pillar);
+
+          for (const fz of [-0.62, 0.62]) {
+            const subPost = new THREE.Mesh(subPillarGeo, akamonCrimsonMat);
+            subPost.position.set(px, 1.84, fz);
+            subPost.castShadow = true;
+            akamonGroup.add(subPost);
+          }
+        }
+
+        // Heavy lacquer-crimson kabukimon lintel tie-beams & bracket frieze
+        const upperBeam = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(4.85, 0.34, 0.38)),
+          akamonCrimsonMat,
+        );
+        upperBeam.position.set(0, 3.42, 0);
+        upperBeam.castShadow = true;
+        const lowerLintel = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(4.4, 0.26, 0.3)),
+          akamonCrimsonMat,
+        );
+        lowerLintel.position.set(0, 2.88, 0);
+        const crossTieGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.24, 1.65));
+        for (const px of [-1.85, 1.85]) {
+          const crossTie = new THREE.Mesh(crossTieGeo, akamonCrimsonMat);
+          crossTie.position.set(px, 3.22, 0);
+          akamonGroup.add(crossTie);
+        }
+        akamonGroup.add(upperBeam, lowerLintel);
+
+        // Double lacquer-crimson wooden gate doors (angled slightly open into courtyard) + golden studs
+        const doorLeafGeo = trackGeo(new THREE.BoxGeometry(1.56, 2.68, 0.14));
+        const studBarGeo = trackGeo(new THREE.BoxGeometry(1.42, 0.09, 0.17));
+        for (const side of [-1, 1]) {
+          const doorPivot = new THREE.Group();
+          doorPivot.position.set(side * 1.64, 1.42, 0);
+          doorPivot.rotation.y = side * 0.38;
+
+          const leaf = new THREE.Mesh(doorLeafGeo, akamonCrimsonMat);
+          leaf.position.x = -side * 0.78;
+          leaf.castShadow = true;
+          doorPivot.add(leaf);
+
+          for (const sy of [-0.82, 0, 0.82]) {
+            const studStrip = new THREE.Mesh(studBarGeo, goldHardwareMat);
+            studStrip.position.set(-side * 0.78, sy, 0);
+            doorPivot.add(studStrip);
+          }
+          akamonGroup.add(doorPivot);
+        }
+
+        // Dark Kawara-Tiled Curved Gable Roof + Upturned Eaves + Onigawara Ridge Ends!
+        const roofSlopeGeo = trackGeo(new THREE.BoxGeometry(5.9, 0.22, 1.58));
+        for (const fz of [-1, 1]) {
+          const slope = new THREE.Mesh(roofSlopeGeo, kawaraTileMat);
+          slope.position.set(0, 4.18, fz * 0.66);
+          slope.rotation.x = fz * 0.44;
+          slope.castShadow = true;
+          akamonGroup.add(slope);
+        }
+        // Upturned curved eave wingtips
+        const eaveTipGeo = trackGeo(new THREE.BoxGeometry(0.92, 0.18, 2.75));
+        for (const side of [-1, 1]) {
+          const eaveTip = new THREE.Mesh(eaveTipGeo, kawaraTileMat);
+          eaveTip.position.set(side * 3.12, 4.12, 0);
+          eaveTip.rotation.z = side * 0.24;
+          akamonGroup.add(eaveTip);
+        }
+        const mainRidge = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 6.15, 10)),
+          kawaraTileMat,
+        );
+        mainRidge.rotation.z = Math.PI * 0.5;
+        mainRidge.position.set(0, 4.62, 0);
+        akamonGroup.add(mainRidge);
+
+        for (const side of [-1, 1]) {
+          const onigawara = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.24, 0.52, 0.36)),
+            kawaraTileMat,
+          );
+          onigawara.position.set(side * 3.08, 4.76, 0);
+          const goldCrest = new THREE.Mesh(
+            trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.26, 10)),
+            goldHardwareMat,
+          );
+          goldCrest.rotation.z = Math.PI * 0.5;
+          goldCrest.position.set(side * 3.12, 4.82, 0);
+          akamonGroup.add(onigawara, goldCrest);
+        }
+
+        // Twin Wooden Side Guardhouses (Bansho) with Crimson/Timber Walls, White Plaster Lattice Windows & Tiled Roofs!
+        const guardhouseWallGeo = trackGeo(new THREE.BoxGeometry(2.35, 2.45, 1.85));
+        const guardhousePlasterGeo = trackGeo(new THREE.BoxGeometry(1.95, 1.05, 1.9));
+        const latticeWindowGeo = trackGeo(new THREE.BoxGeometry(1.18, 0.68, 1.96));
+        const guardhouseRoofGeo = trackGeo(new THREE.ConeGeometry(1.88, 1.05, 4));
+
+        for (const side of [-1, 1]) {
+          const bansho = new THREE.Group();
+          bansho.position.set(side * 3.45, 0, -0.1);
+
+          const lowerTimber = new THREE.Mesh(guardhouseWallGeo, darkTimberMat);
+          lowerTimber.position.y = 1.22;
+          lowerTimber.castShadow = true;
+
+          const crimsonTrimBand = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(2.42, 0.22, 1.92)),
+            akamonCrimsonMat,
+          );
+          crimsonTrimBand.position.y = 2.38;
+
+          const upperPlaster = new THREE.Mesh(guardhousePlasterGeo, shikkuiPlasterMat);
+          upperPlaster.position.y = 1.72;
+
+          const latticeBay = new THREE.Mesh(latticeWindowGeo, darkTimberMat);
+          latticeBay.position.y = 1.72;
+
+          const hipRoof = new THREE.Mesh(guardhouseRoofGeo, kawaraTileMat);
+          hipRoof.position.y = 2.98;
+          hipRoof.rotation.y = Math.PI * 0.25;
+          hipRoof.scale.set(1.15, 1, 0.92);
+          hipRoof.castShadow = true;
+
+          bansho.add(lowerTimber, upperPlaster, latticeBay, crimsonTrimBand, hipRoof);
+          akamonGroup.add(bansho);
+        }
+
+        group.add(akamonGroup);
+
+        // 3. Lush Golden Autumn Ginkgo Trees (multi-cluster layered golden canopies + dark trunks)
+        const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.42, 2.9, 10));
+        const limbGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.19, 1.85, 8));
+        const canopyClusterGeo = trackGeo(new THREE.DodecahedronGeometry(1.25, 1));
+        const leafCarpetGeo = trackGeo(new THREE.CircleGeometry(1.65, 18));
+
+        const addGinkgoTree = (tx: number, tz: number, ts: number, baseY = -0.15): void => {
+          const tree = new THREE.Group();
+          tree.position.set(tx, baseY, tz);
+          tree.scale.setScalar(ts);
+
+          const trunk = new THREE.Mesh(trunkGeo, ginkgoBarkMat);
+          trunk.position.y = 1.45;
+          trunk.castShadow = true;
+          tree.add(trunk);
+
+          for (let b = 0; b < 3; b += 1) {
+            const ba = (b / 3) * Math.PI * 2 + tx * 0.3;
+            const limb = new THREE.Mesh(limbGeo, ginkgoBarkMat);
+            limb.position.set(Math.cos(ba) * 0.42, 2.85, Math.sin(ba) * 0.42);
+            limb.rotation.z = -Math.cos(ba) * 0.48;
+            limb.rotation.x = Math.sin(ba) * 0.48;
+            limb.castShadow = true;
+            tree.add(limb);
           }
 
-          const frostedCore = new THREE.Mesh(glassPanelGeo, frostedGlassMat);
-          frostedCore.position.set(0, 3.2, 0);
+          const clusterOffsets: readonly [number, number, number, number, boolean][] = [
+            [0, 4.45, 0, 1.26, true],
+            [-0.95, 3.72, 0.42, 0.96, false],
+            [0.98, 3.78, -0.35, 0.98, true],
+            [0.25, 3.85, 0.92, 0.92, true],
+            [-0.35, 3.68, -0.88, 0.94, false],
+            [-0.52, 4.92, -0.24, 0.88, true],
+            [0.58, 4.86, 0.28, 0.86, false],
+          ];
+          for (const [cx, cy, cz, cs, bright] of clusterOffsets) {
+            const puff = new THREE.Mesh(
+              canopyClusterGeo,
+              bright ? ginkgoGoldBrightMat : ginkgoGoldDeepMat,
+            );
+            puff.position.set(cx, cy, cz);
+            puff.scale.set(cs * 1.14, cs * 0.92, cs * 1.08);
+            puff.rotation.set(cx * 0.4, cy * 0.5, cz * 0.3);
+            puff.castShadow = true;
+            tree.add(puff);
+          }
 
-          const ledA = new THREE.Mesh(ledStripGeo, i % 2 === 0 ? cyanStripMat : crimsonStripMat);
-          ledA.position.set(-0.18, 3.2, -0.04);
-          const ledB = new THREE.Mesh(ledStripGeo, i % 2 === 0 ? crimsonStripMat : cyanStripMat);
-          ledB.position.set(0.18, 3.2, -0.04);
+          const fallenCarpet = new THREE.Mesh(leafCarpetGeo, ginkgoGoldBrightMat);
+          fallenCarpet.rotation.x = -Math.PI * 0.5;
+          fallenCarpet.position.y = 0.04;
+          tree.add(fallenCarpet);
 
-          const crown = new THREE.Mesh(capCrownGeo, goldHoloMat);
-          crown.position.set(0, 6.5, 0);
+          group.add(tree);
+        };
 
-          colGroup.add(ledA, ledB, frostedCore, crown);
-          group.add(colGroup);
+        addGinkgoTree(-9.1, -1.6, 1.16, -0.18);
+        addGinkgoTree(7.4, -6.4, 1.22, -0.12);
+        addGinkgoTree(9.1, -1.5, 1.12, -0.2);
+        addGinkgoTree(-11.2, -10.8, 1.32, 0.05);
+        addGinkgoTree(10.6, -10.4, 1.28, 0.05);
+
+        // 4. Carved Mikage Granite Courtyard Curbs & Warm Cast-Iron Campus Globe Lanterns
+        const benchBlockGeo = trackGeo(new THREE.BoxGeometry(2.1, 0.44, 0.62));
+        for (const [bx, bz, rotY] of [
+          [-2.9, -7.55, 0.34],
+          [4.8, -7.25, -0.45],
+        ] satisfies readonly [number, number, number][]) {
+          const bench = new THREE.Mesh(benchBlockGeo, graniteStepMat);
+          bench.position.set(bx, 0.2, bz);
+          bench.rotation.y = rotY;
+          bench.castShadow = true;
+          bench.receiveShadow = true;
+          group.add(bench);
         }
 
-        // Elevated Multi-Tier Marble Prosecutor Bench behind the courtroom floor!
-        const benchGroup = new THREE.Group();
-        benchGroup.position.set(0.2, 0, -8.8);
+        const lanternPostGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.14, 3.35, 10));
+        const lanternGlobeGeo = trackGeo(new THREE.SphereGeometry(0.28, 14, 12));
+        for (const [lx, lz] of [
+          [-4.2, -6.9],
+          [5.6, -5.8],
+        ] satisfies readonly [number, number][]) {
+          const post = new THREE.Mesh(lanternPostGeo, castIronMat);
+          post.position.set(lx, 1.68, lz);
+          post.castShadow = true;
+          const globe = new THREE.Mesh(lanternGlobeGeo, warmGlobeMat);
+          globe.position.set(lx, 3.52, lz);
+          group.add(post, globe);
 
-        const podiumTier1 = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(7.6, 0.9, 2.6)),
-          darkMarbleMat,
-        );
-        podiumTier1.position.y = 0.45;
-        podiumTier1.castShadow = true;
-
-        const podiumTier2 = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(5.4, 1.35, 1.9)),
-          obsidianMat,
-        );
-        podiumTier2.position.set(0, 1.55, -0.2);
-        podiumTier2.castShadow = true;
-
-        const benchGoldTrim = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(5.56, 0.14, 2.02)),
-          goldHoloMat,
-        );
-        benchGoldTrim.position.set(0, 2.26, -0.2);
-
-        const lecternScreenGeo = trackGeo(new THREE.PlaneGeometry(0.95, 0.62));
-        for (const lx of [-1.5, 0, 1.5]) {
-          const screen = new THREE.Mesh(
-            lecternScreenGeo,
-            lx === 0 ? goldHoloMat : cyanStripMat,
-          );
-          screen.position.set(lx, 2.68, 0.55);
-          screen.rotation.x = -0.28;
-          benchGroup.add(screen);
+          const warmLampLight = new THREE.PointLight(0xffcf70, 1.65, 12);
+          warmLampLight.position.set(lx, 3.6, lz);
+          group.add(warmLampLight);
         }
 
-        benchGroup.add(podiumTier1, podiumTier2, benchGoldTrim);
-        group.add(benchGroup);
-
-        // Floating Holographic Golden Gavel Ring Rotating Overhead!
-        const gavelCenter = new THREE.Group();
-        gavelCenter.position.set(0.2, 5.15, -8.4);
-
-        const outerGoldRing = new THREE.Mesh(
-          trackGeo(new THREE.TorusGeometry(2.35, 0.095, 12, 56)),
-          goldHoloMat,
-        );
-        const midCyanRing = new THREE.Mesh(
-          trackGeo(new THREE.TorusGeometry(1.88, 0.055, 10, 48)),
-          cyanStripMat,
-        );
-        midCyanRing.rotation.x = 0.45;
-
-        const gavelMeshGroup = new THREE.Group();
-        const gavelHead = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 1.68, 18)),
-          goldHoloMat,
-        );
-        gavelHead.rotation.z = Math.PI * 0.5;
-        for (const side of [-1, 1]) {
-          const band = new THREE.Mesh(
-            trackGeo(new THREE.TorusGeometry(0.47, 0.045, 8, 24)),
-            obsidianMat,
-          );
-          band.rotation.y = Math.PI * 0.5;
-          band.position.x = side * 0.56;
-          gavelMeshGroup.add(band);
-        }
-        const gavelHandle = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 2.35, 12)),
-          goldHoloMat,
-        );
-        gavelHandle.position.y = -1.15;
-        gavelMeshGroup.add(gavelHead, gavelHandle);
-
-        gavelCenter.add(outerGoldRing, midCyanRing, gavelMeshGroup);
-        group.add(gavelCenter);
-        floatingProps.push(gavelCenter);
-        rotatingProps.push(
-          { object: outerGoldRing, speedX: 0, speedY: 0.65, speedZ: 0.35 },
-          { object: midCyanRing, speedX: 0.85, speedY: -0.5, speedZ: 0 },
-          { object: gavelMeshGroup, speedX: 0, speedY: 0.55, speedZ: 0 },
-        );
-
-        addCloudRing(30, -0.8, 12, 2.1, 0x0ea5e9, 0.16, 0.015);
-        addBrazier(-5.0, -5.8, 1.1);
-        addBrazier(5.2, -5.8, 1.1);
+        addCloudRing(36, 11.4, 12, 2.5, 0xfff8eb, 0.46, 0.012);
         break;
       }
 
@@ -2930,8 +3564,8 @@ export class StageRenderer {
         assertNever(theme);
     }
 
-    // 4. Ambient Floating Particle Field (Embers, Dust Motes, Rain, Hologram Motes, or Spores)
-    const pCount = 110;
+    // 4. Ambient Floating Particle Field (Embers, Dust Motes, Falling Golden Ginkgo Leaves, Rain, or Spores)
+    const pCount = particleMode === 'ginkgo_leaves' ? 140 : 110;
     const pPositions = new Float32Array(pCount * 3);
     const pSeeds = new Float32Array(pCount * 4);
     for (let i = 0; i < pCount; i += 1) {
@@ -2945,16 +3579,23 @@ export class StageRenderer {
     const pGeo = trackGeo(new THREE.BufferGeometry());
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
 
-    const spriteTex = trackTex(createAmbientSpriteTexture());
+    const spriteTex = trackTex(
+      particleMode === 'ginkgo_leaves'
+        ? createGinkgoLeafTexture()
+        : createAmbientSpriteTexture(),
+    );
     const pMat = trackMat(
       new THREE.PointsMaterial({
         color: particleColor,
         map: spriteTex,
         size: particleSize,
         transparent: true,
-        opacity: 0.78,
+        opacity: particleMode === 'ginkgo_leaves' ? 0.92 : 0.78,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending:
+          particleMode === 'ginkgo_leaves'
+            ? THREE.NormalBlending
+            : THREE.AdditiveBlending,
       }),
     );
     const ambientPoints = new THREE.Points(pGeo, pMat);

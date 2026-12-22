@@ -1,6 +1,6 @@
 import { getPlayableTemplate, isPlayableId } from '../data/characters';
 import { ITEM_IDS, ITEMS } from '../data/items';
-import { el, elementDescription, elementLabel, statusLabel } from './dom';
+import { el, elementDescription, elementLabel, statusLabel, statusTooltip } from './dom';
 import type {
   BattleAction,
   BattleEvent,
@@ -20,6 +20,8 @@ export interface BattleHudCallbacks {
   onRetryBattle: () => void;
   onReturnMap: () => void;
   onSelectSfx: () => void;
+  onToggleSpeed: () => 1 | 2;
+  initialSpeed?: 1 | 2;
   getAnchor: ScreenAnchorFn;
 }
 
@@ -81,6 +83,7 @@ export class BattleHudController {
   private pendingTarget: PendingSelection | null = null;
   private highlightedTargetId: UnitId | null = null;
   private locked = false;
+  private playbackSpeed: 1 | 2 = 1;
   private popupSeq = 0;
   private readonly cardByUnitId = new Map<UnitId, HTMLButtonElement>();
   private readonly keydownHandler: (ev: KeyboardEvent) => void;
@@ -88,6 +91,7 @@ export class BattleHudController {
   constructor(initialState: BattleState, cb: BattleHudCallbacks) {
     this.state = initialState;
     this.cb = cb;
+    this.playbackSpeed = cb.initialSpeed ?? 1;
 
     this.element = el('div', 'screen battle-screen');
     this.targetLayer = el('div', 'battle-target-layer');
@@ -234,9 +238,10 @@ export class BattleHudController {
     const nextSlot = this.findNextLivingSlot(this.activeSlot + 1);
     if (nextSlot >= this.state.activeParty.length) {
       this.locked = true;
-      this.cb.onSubmitRound([...this.queued]);
+      const roundActions = [...this.queued];
       this.queued = [];
       this.render();
+      this.cb.onSubmitRound(roundActions);
       return;
     }
     this.activeSlot = nextSlot;
@@ -418,9 +423,18 @@ export class BattleHudController {
   private renderStatusPills(unit: Combatant): HTMLElement {
     const wrap = el('div', 'status-pills');
     for (const s of unit.statuses) {
-      wrap.appendChild(
-        el('span', `status-pill st-${s.kind}`, `${statusLabel(s.kind)}${String(s.turns)}`),
+      const stacks = s.stacks ?? 1;
+      const stackText =
+        (s.kind === 'atk_up' || s.kind === 'def_down') && stacks > 1
+          ? `×${String(stacks)}`
+          : '';
+      const pill = el(
+        'span',
+        `status-pill st-${s.kind}`,
+        `${statusLabel(s.kind)}${stackText} (${String(s.turns)}t)`,
       );
+      pill.title = statusTooltip(s.kind, s.turns, stacks);
+      wrap.appendChild(pill);
     }
     return wrap;
   }
@@ -440,13 +454,28 @@ export class BattleHudController {
       this.highlightedTargetId = null;
     }
 
-    // Top bar: Turn + Enemy status plates
+    // Top bar: Turn + Speed toggle + Enemy status plates
+    const topLeft = el('div', 'battle-top-left');
     const turnPill = el('div', 'turn-pill');
     turnPill.append(
       el('div', 'turn-num', `TURN ${String(this.state.turn)}`),
       el('div', 'turn-enc', this.state.encounter.name),
     );
-    this.topLayer.appendChild(turnPill);
+    const speedBtn = el(
+      'button',
+      `btn btn-sm speed-toggle-btn${this.playbackSpeed === 2 ? ' is-fast' : ''}`,
+      this.playbackSpeed === 2 ? '▶▶ 2×' : '▶ 1×',
+    );
+    speedBtn.type = 'button';
+    speedBtn.title = 'Toggle battle animation speed (1× / 2×)';
+    speedBtn.addEventListener('click', () => {
+      this.cb.onSelectSfx();
+      this.playbackSpeed = this.cb.onToggleSpeed();
+      speedBtn.textContent = this.playbackSpeed === 2 ? '▶▶ 2×' : '▶ 1×';
+      speedBtn.classList.toggle('is-fast', this.playbackSpeed === 2);
+    });
+    topLeft.append(turnPill, speedBtn);
+    this.topLayer.appendChild(topLeft);
 
     const enemyStrip = el('div', 'enemy-strip');
     const needEnemyTarget =
@@ -787,13 +816,15 @@ export class BattleHudController {
 
     this.renderTopAndBottom();
 
-    // Recent log line
-    const latestLog = this.state.log[this.state.log.length - 1] ?? '';
-    this.setBanner(
-      this.pendingTarget
-        ? 'Hover or ←/→ to aim · Click or Enter to confirm · Esc to cancel'
-        : latestLog,
-    );
+    // Recent log line (never overwrite live playback banner while locked)
+    if (!this.locked) {
+      const latestLog = this.state.log[this.state.log.length - 1] ?? '';
+      this.setBanner(
+        this.pendingTarget
+          ? 'Hover or ←/→ to aim · Click or Enter to confirm · Esc to cancel'
+          : latestLog,
+      );
+    }
 
     this.renderTargetLayer();
 

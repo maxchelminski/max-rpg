@@ -19,6 +19,7 @@ export type EnemyId =
   | 'moral_vector'
   | 'cvs_construct'
   | 'fandom_amalgam'
+  | 'debate_chimera'
   | 'iron_ivan'
   | 'tribunal_drone'
   | 'bio_homunculus'
@@ -38,6 +39,7 @@ export type StatusKind = 'charged' | 'stun' | 'poison' | 'def_down' | 'atk_up' |
 export interface ActiveStatus {
   readonly kind: StatusKind;
   readonly turns: number;
+  readonly stacks?: number;
 }
 
 export type MoveEffect =
@@ -85,7 +87,31 @@ export interface MoveDef {
     | 'defib_shock'
     | 'chat_barrage'
     | 'spin_dash'
-    | 'magelight';
+    | 'magelight'
+    | 'queue_pop'
+    | 'leather_shield'
+    | 'rollback_clock'
+    | 'doomer_cloud'
+    | 'surreal_text'
+    | 'monster_can'
+    | 'cinema_reel'
+    | 'hyundai_drift'
+    | 'pistachio_rush'
+    | 'wrench_throw'
+    | 'leaf_vortex'
+    | 'stanley_doors'
+    | 'med_cross'
+    | 'ems_triage'
+    | 'mute_vanish'
+    | 'fuji_slash'
+    | 'halberd_cleave'
+    | 'soviet_anvil'
+    | 'wheat_aura'
+    | 'nord_cleave'
+    | 'gavel_slam'
+    | 'gene_helix'
+    | 'bio_plume'
+    | 'gaslight_wiki';
 }
 
 export type ItemId =
@@ -169,7 +195,7 @@ export type BattleEvent =
   | { readonly kind: 'cast'; readonly actorId: UnitId; readonly moveName: string; readonly vfx: MoveDef['vfx']; readonly element: ElementType }
   | { readonly kind: 'damage'; readonly targetId: UnitId; readonly amount: number; readonly effective: 'weak' | 'normal' | 'resist'; readonly charged: boolean }
   | { readonly kind: 'heal'; readonly targetId: UnitId; readonly amount: number; readonly resource: 'hp' | 'mp' }
-  | { readonly kind: 'status_add'; readonly targetId: UnitId; readonly status: StatusKind }
+  | { readonly kind: 'status_add'; readonly targetId: UnitId; readonly status: StatusKind; readonly stacks?: number }
   | { readonly kind: 'status_remove'; readonly targetId: UnitId; readonly status: StatusKind }
   | { readonly kind: 'swap'; readonly outId: UnitId; readonly inId: CharacterId }
   | { readonly kind: 'ko'; readonly unitId: UnitId }

@@ -67,3 +67,21 @@ export function statusLabel(status: StatusKind): string {
       return 'GRD';
   }
 }
+
+export function statusTooltip(status: StatusKind, turns: number, stacks = 1): string {
+  const turnText = `${String(turns)} ${turns === 1 ? 'turn' : 'turns'}`;
+  switch (status) {
+    case 'atk_up':
+      return `+${String(25 * stacks)}% ATK (${String(stacks)}/3 stacks, ${turnText})`;
+    case 'def_down':
+      return `+${String(25 * stacks)}% DMG taken (${String(stacks)}/3 stacks, ${turnText})`;
+    case 'charged':
+      return `Next attack deals 2× DMG (${turnText})`;
+    case 'guard':
+      return `-50% DMG taken (${turnText})`;
+    case 'poison':
+      return `Takes 8% max HP each turn (${turnText})`;
+    case 'stun':
+      return `Skips next turn (${turnText})`;
+  }
+}

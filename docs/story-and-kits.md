@@ -18,8 +18,8 @@
 - **Actions:** `Move` (4 moves/unit, MP resource), `Item` (consumable from shared inventory), `Swap` (bench rotation), `Guard` (halves incoming damage for 1 turn, restores **+8 MP**).
 - **Statuses (`StatusKind`):**
   - `charged` — *Psyche Up!* Next offensive move deals **1.8× damage** and consumes the buff.
-  - `atk_up` — **+30% ATK** for N turns.
-  - `def_down` — **-30% DEF** (takes ~1.35× damage) for N turns.
+  - `atk_up` — Stackable up to **3×** (**+25% / +50% / +75% ATK**) for N turns (refreshes duration).
+  - `def_down` — Stackable up to **3×** (**+25% / +50% / +75% DMG taken**) for N turns (refreshes duration).
   - `guard` — **-50% damage taken** until next turn.
   - `stun` — Skips next turn (cleared on turn end).
   - `poison` — Loses **8% max HP** at end of each turn.
@@ -68,15 +68,15 @@ Core 4-element cycle (`1.5×` **WEAK**, `0.75×` **RESIST**, `1.0×` **NEUTRAL**
   - **Intro Beat:** The turnpike checkpoint is manned by the Ethan Duo: **Major**, bracing a medieval polearm beside a bubbling vat of artisanal sourdough starter, and **Maione**, hovering silently with a floating `Magelight` orb and Level 60 Nord spellblade enchantments humming on his blades. Major: *"You're crossing into planned agrarian territory with a boosted queue and zero logistics. Hand over the receipts."* Maione sighs from his office chair: *"Also, your schedule's a mess. Let's just get this over with so I can sleep."* Halfway through the fight (or on Major's `Call Iron Ivan` cast), **Iron Ivan** stomps onto the flavor backdrop to soak damage and swing a rusted anvil arm.
   - **Outro Beat:** Maione dispels his Magelight and checks his phone: *"Alright, fair enough. Transit's yours. Don't forget disc golf Saturday."* Major reluctantly lowers his polearm, tosses Zach a freshly baked loaf (full party HP heal), and mutters: *"Fix your server before Steven burns the whole courthouse down."*
 
-### Act 3 — *The Neon Tribunal*
-- **Arena Theme:** `neon_tribunal` (Cyberpunk brutalist courtroom bathed in Tokyo midnight neon, towering holographic clocks, glowing red `@everyone` ping columns, and marble witness stands.)
+### Act 3 — *Todai Campus*
+- **Arena Theme:** `neon_tribunal` (ID retained for save compatibility — framed as Todai Campus: Akamon Courtyard & Yasuda Auditorium bathed in Tokyo midnight neon, glowing red `@everyone` ping columns, and lecture-hall witness stands.)
 - **Target Level:** Lv. 8 → Lv. 12
 - **Recruitment Beat:**
-  - Inside the tribunal's triage hallway, **Alex** is calmly eating leftovers from a vacuum-sealed pouch next to a blinking slot machine wired into an EMT med-bag. *"I got off a twelve-hour shift and somebody's yelling about a $60 Five Guys burger at 3 AM. I'm only here so I can pull the handle once and go home."* **Alex joins (Mid-Late #1).** *(Note: Alex also casually comments on being mildly afraid of one stray neon wasp hovering near the slot machine.)*
-- **Repeatable Warm-Up Mob:** `tribunal_drone` + `doomscroll_wisp` *(Reward: 190 XP / $130)* — Hovering gavel-bots handing out bogus citations. Rewards `brainrot` breaks against `audit` enemies and Alex's clean triage sustain.
-- **Boss Encounter:** **Steven** + **Tribunal Construct** (`tribunal_drone`) *(Lv. 12 Boss | Reward: 520 XP / $340)*
-  - **Intro Beat:** Spotlights slam onto the bench. **Steven** adjusts a gleaming titanium monocle engraved **"1510 SAT"**, snaps open a cracked Tokyo pocket watch, and rains a hundred flickering Discord ping notifications over the arena. *"Court is in session for the Liar Champion Trial! Exhibit A: Zach's match history. Exhibit B: nobody invited me to queue."* Behind him, an armored Tribunal Construct revs up a siren shouting **"OBJECTION — BAR EXAM RE-RUN #4."**
-  - **Outro Beat:** Steven's pocket watch cracks, scattering unread notifications into the dark. He collapses dramatically against the stand demanding a rollback and claiming the courtroom monitors are "not even released in America," before dropping the keycard to the Imperial Bio-Spire. The party hits the Camp outside the spire elevator.
+  - Inside Akamon Courtyard, **Alex** is calmly eating leftovers from a vacuum-sealed pouch next to a blinking slot machine wired into an EMT med-bag. *"I got off a twelve-hour shift and somebody's yelling about debate club rules outside Akamon Courtyard at 3 AM. I'm only here so I can pull the handle once and go home."* **Alex joins (Mid-Late #1).** *(Note: Alex also casually comments on being mildly afraid of one stray neon wasp hovering near the slot machine.)*
+- **Repeatable Warm-Up Mob:** `Akamon Courtyard Hall Monitors` (`tribunal_drone` + `doomscroll_wisp`, *Reward: 195 XP / $135*) — Hovering gavel-bots handing out bogus citations. Rewards `brainrot` breaks against `audit` enemies and Alex's clean triage sustain.
+- **Boss Encounter:** **Steven** + **Debate Chimera** (`debate_chimera`, *Destiny × Hasbulla × Karl Jobst*) *(Lv. 11 Boss at Yasuda Auditorium | Reward: 520 XP / $340)*
+  - **Intro Beat:** Spotlights slam onto Yasuda Auditorium. **Steven** adjusts a gleaming titanium monocle engraved **"1510 SAT"**, snaps open a cracked Tokyo pocket watch, and rains a hundred flickering Discord ping notifications over the arena. *"Yasuda Auditorium is in session for the Liar Champion Trial! Exhibit A: Zach's match history. Exhibit B: nobody invited me to queue."* Behind him, the **Debate Chimera** winds up a `Tiny Haymaker` and a `200 WPM Debate Pervert` wall of text.
+  - **Outro Beat:** Steven's pocket watch cracks, scattering unread notifications into the dark. He collapses dramatically against the podium demanding a rollback and claiming the auditorium monitors are "not even released in America," before dropping the keycard to the Imperial Bio-Spire. The party hits the Camp outside the spire elevator.
 
 ### Act 4 — *The Bio-Spire Laboratory*
 - **Arena Theme:** `bio_spire` (Sterile obsidian-and-glass research tower suspended over storm clouds, glowing centrifuge tanks, hanging aviation schematics, and chalkboards full of pre-calc red marks.)
@@ -287,7 +287,7 @@ Core 4-element cycle (`1.5×` **WEAK**, `0.75×` **RESIST**, `1.0×` **NEUTRAL**
 
 #### 12. `steven` — Steven *(Act 3 Boss)*
 - **Title:** Pingstorm Prosecutor / Dark Inquisitor  
-- **Element:** `audit` | **Weakness:** `brainrot` | **Paired With:** `tribunal_drone`  
+- **Element:** `audit` | **Weakness:** `brainrot` | **Paired With:** `debate_chimera`  
 - **Outfit Concept:** Tailored obsidian prosecutor's robes streaked with glowing red `@everyone` trim, titanium monocle stamped `"1510 SAT"`, floating gavels circling his shoulders, and four stamped red Bar Exam rejection slips.
 
 | id | name | element | target | mpCost | power | effect summary |
@@ -347,7 +347,8 @@ Core 4-element cycle (`1.5×` **WEAK**, `0.75×` **RESIST**, `1.0×` **NEUTRAL**
 | :--- | :--- | :--- | :--- | :--- |
 | `fandom_amalgam` | Act 1 Boss Add (w/ Siegel) | `entropy` | `audit` | `Jumpscare Lunge` (`jumpscare`, 25% `stun`), `Sanic Spin-Out` (`slash`, AoE 24), `Megalovania Loop` (`gaster_beam`, `def_down`). |
 | `iron_ivan` | Act 2 Cameo / Act 5 Vanguard | `reality` | `entropy` | `Hammer & Sickle Cleave` (`slash`, 42), `Five-Year Fortification` (`aura`, `guard` + `atk_up`), `Seize the Means` (`burst`, AoE 32 + 30% `stun`). |
-| `tribunal_drone` | Act 3 Mob & Boss Add | `audit` | `brainrot` | `Bogus Citation` (`audit`, 32 + `def_down`), `Ping Barrage` (`audit`, AoE 22), `Siren Loop` (`entropy`, 25% `stun`). |
+| `debate_chimera` | Act 3 Boss Add (w/ Steven) | `brainrot` | `reality` | `Tiny Haymaker` (`burst`, 32), `200 WPM Debate Pervert` (`chat_barrage`, AoE 30 + 45% `def_down`), `Absolute Legend Split` (`coin_blitz`, self `atk_up` + `charged`). |
+| `tribunal_drone` | Act 3 Mob | `audit` | `brainrot` | `Bogus Citation` (`audit`, 32 + `def_down`), `Ping Barrage` (`audit`, AoE 22), `Siren Loop` (`entropy`, 25% `stun`). |
 | `bio_homunculus` (`MEOWL`) | Act 4 Mob & Boss Add | `entropy` | `audit` | `Uncanny Stare` (`debuff`, `def_down` + 25% `stun`), `Feather Pounce` (`slash`, AoE 30), `CRISPR Splice` (`heal` 38 + cleanse). |
 | `bronze_slime` | Act 1 Warm-Up Mob | `brainrot` | `reality` | `Elo Excuse` (`brainrot`, 18), `Sticky Queue` (`brainrot`, `def_down` 30%), `Split Blob` (`support`, heal 18). |
 | `spite_imp` | Act 1 & 4 Warm-Up Mob | `entropy` | `audit` | `Red Ping` (`entropy`, 22), `Tiny Grudge` (`entropy`, `poison` 35%), `Duck & Jeer` (`brainrot`, `atk_up` self). |

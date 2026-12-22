@@ -1,12 +1,14 @@
 import './styles.css';
+import { PLAYABLE_IDS } from './data/characters';
 import { ENCOUNTERS } from './data/enemies';
 import { getStoryScene } from './data/story';
-import { getWorldNode } from './data/world';
+import { WORLD_NODES, getWorldNode } from './data/world';
 import { AudioEngine } from './engine/audio';
 import { createBattleState, resolveRound } from './engine/battle';
 import {
   buyItem,
   campRest,
+  getPartyMaxStats,
   grantBattleRewards,
   loadSave,
   markNodeCleared,
@@ -25,6 +27,7 @@ import { clearChildren, el, statusLabel } from './ui/dom';
 import { renderMapScreen } from './ui/mapScreen';
 import {
   assertNever,
+  type ActiveStatus,
   type ArenaTheme,
   type BattleAction,
   type BattleEvent,
@@ -32,12 +35,63 @@ import {
   type CharacterId,
   type Combatant,
   type ItemId,
+  type PartyMemberState,
   type SaveState,
   type ScreenState,
   type StoryScene,
   type UnitId,
   type WorldNode,
 } from './types/game';
+
+function qaLevelForEncounter(encounterId: string): number {
+  if (encounterId.startsWith('act1_')) {
+    return 2;
+  }
+  if (encounterId.startsWith('act2_')) {
+    return 6;
+  }
+  if (encounterId.startsWith('act3_')) {
+    return 10;
+  }
+  if (encounterId.startsWith('act4_')) {
+    return 14;
+  }
+  if (encounterId.startsWith('act5_')) {
+    return 18;
+  }
+  return 10;
+}
+
+function buildQaSave(encounterId: string, muted: boolean): SaveState {
+  const level = qaLevelForEncounter(encounterId);
+  const party: PartyMemberState[] = PLAYABLE_IDS.map((id) => {
+    const maxStats = getPartyMaxStats(id, level);
+    return {
+      id,
+      level,
+      xp: 0,
+      hp: maxStats.maxHp,
+      mp: maxStats.maxMp,
+      recruited: true,
+    };
+  });
+  return {
+    version: 1,
+    party,
+    activeOrder: [...PLAYABLE_IDS],
+    gold: 500,
+    inventory: {
+      black_coffee: 4,
+      monster_green: 4,
+      ointment: 3,
+      baja_blast: 3,
+      written_contract: 3,
+      defib_pack: 2,
+    },
+    clearedNodeIds: [],
+    muted,
+  };
+}
 
 function findUnitName(state: BattleState, id: UnitId): string {
   const unit =
@@ -88,6 +142,8 @@ class GameApp {
   private activeDialogue: DialogueHandle | null = null;
   private battleHud: BattleHudController | null = null;
   private campToast = '';
+  private playbackSpeed: 1 | 2 = 1;
+  private isQaMode = false;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.uiRoot = uiRoot;
@@ -96,6 +152,15 @@ class GameApp {
     this.save = loadSave();
     this.audio.setMuted(this.save.muted);
 
+    const qaEncounterId = new URLSearchParams(window.location.search).get('qa_encounter');
+    if (qaEncounterId !== null && qaEncounterId in ENCOUNTERS) {
+      this.isQaMode = true;
+      this.save = buildQaSave(qaEncounterId, this.save.muted);
+      const matchNode = WORLD_NODES.find((n) => n.encounterId === qaEncounterId);
+      this.startBattle(matchNode?.id ?? qaEncounterId, qaEncounterId);
+      return;
+    }
+
     this.stage.setArena('chelminski_summit');
     this.stage.setCameraMode('title');
     this.render();
@@ -103,7 +168,9 @@ class GameApp {
 
   private persist(next: SaveState): void {
     this.save = next;
-    saveGame(this.save);
+    if (!this.isQaMode) {
+      saveGame(this.save);
+    }
   }
 
   private cleanupView(): void {
@@ -291,16 +358,28 @@ class GameApp {
         case 'status_add': {
           this.audio.playSfx('buff');
           const targetName = findUnitName(displayState, ev.targetId);
+          const stacks = ev.stacks ?? 1;
           displayState = updateUnitInState(displayState, ev.targetId, (unit) => {
-            if (unit.statuses.some((s) => s.kind === ev.status)) {
-              return unit;
-            }
+            const existing = unit.statuses.find((s) => s.kind === ev.status);
+            const rest = unit.statuses.filter((s) => s.kind !== ev.status);
+            const nextStatus: ActiveStatus =
+              stacks > 1
+                ? { kind: ev.status, turns: Math.max(existing?.turns ?? 1, 1), stacks }
+                : { kind: ev.status, turns: Math.max(existing?.turns ?? 1, 1) };
             return {
               ...unit,
-              statuses: [...unit.statuses, { kind: ev.status, turns: 1 }],
+              statuses: [...rest, nextStatus],
             };
           });
-          this.battleHud?.setBanner(`${targetName} gained ${statusLabel(ev.status)}!`);
+          const label = statusLabel(ev.status);
+          const stackSuffix = stacks > 1 ? ` (×${String(stacks)})` : '';
+          const msg =
+            ev.status === 'atk_up'
+              ? `${targetName}'s ${label} rose!${stackSuffix}`
+              : ev.status === 'def_down'
+                ? `${targetName}'s ${label} deepened!${stackSuffix}`
+                : `${targetName} gained ${label}!`;
+          this.battleHud?.setBanner(msg);
           this.battleHud?.updateDisplayState(displayState);
           break;
         }
@@ -552,6 +631,12 @@ class GameApp {
             this.audio.unlock();
             this.audio.playSfx('select');
           },
+          onToggleSpeed: () => {
+            this.playbackSpeed = this.playbackSpeed === 1 ? 2 : 1;
+            this.stage.setPlaybackSpeed(this.playbackSpeed);
+            return this.playbackSpeed;
+          },
+          initialSpeed: this.playbackSpeed,
           getAnchor: (unitId) => this.stage.getUnitScreenAnchor(unitId),
         });
         this.uiRoot.appendChild(this.battleHud.element);

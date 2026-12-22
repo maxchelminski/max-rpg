@@ -4,9 +4,9 @@ import {
   type ActiveStatus,
   type EnemyId,
   type MeshSpec,
-  type StatusKind,
   assertNever,
 } from '../types/game';
+import { createStatusIndicators, statusToColor } from './sprites';
 
 export type UnitRigAnim = 'idle' | 'attack' | 'cast' | 'hurt' | 'ko' | 'phase_shift';
 
@@ -33,7 +33,8 @@ type IdleStyle =
   | 'hover_spin'
   | 'imp'
   | 'animatronic'
-  | 'owl_perch';
+  | 'owl_perch'
+  | 'boxer';
 
 interface ArticulatedParts {
   readonly body: THREE.Group;
@@ -64,6 +65,8 @@ let cachedFeedTexture: THREE.CanvasTexture | null = null;
 let cachedOwlPlumageTexture: THREE.CanvasTexture | null = null;
 let cachedCatFurTexture: THREE.CanvasTexture | null = null;
 let cachedN95Texture: THREE.CanvasTexture | null = null;
+let cachedSpeedrunPlaqueTexture: THREE.CanvasTexture | null = null;
+let cachedJobstTieTexture: THREE.CanvasTexture | null = null;
 
 function getBrickTexture(): THREE.CanvasTexture {
   if (cachedBrickTexture !== null) {
@@ -356,23 +359,80 @@ function createFivePointStarGeometry(
   return geo;
 }
 
-function statusToColor(status: StatusKind): number {
-  switch (status) {
-    case 'charged':
-      return 0xa855f7;
-    case 'atk_up':
-      return 0xf59e0b;
-    case 'guard':
-      return 0x22d3ee;
-    case 'poison':
-      return 0x4ade80;
-    case 'stun':
-      return 0xfacc15;
-    case 'def_down':
-      return 0xef4444;
-    default:
-      return assertNever(status);
+function getSpeedrunPlaqueTexture(): THREE.CanvasTexture {
+  if (cachedSpeedrunPlaqueTexture !== null) {
+    return cachedSpeedrunPlaqueTexture;
   }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 144;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.clearRect(0, 0, 256, 144);
+    const bg = ctx.createLinearGradient(0, 0, 256, 144);
+    bg.addColorStop(0, 'rgba(8, 20, 38, 0.94)');
+    bg.addColorStop(1, 'rgba(15, 36, 62, 0.94)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(6, 6, 244, 132);
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(8, 8, 240, 128);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(15, 15, 226, 114);
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '800 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('DAM AGENT · WR SPLIT', 128, 36);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 44px monospace';
+    ctx.fillText('0:53', 128, 82);
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = '900 24px sans-serif';
+    ctx.fillText('LEGEND', 128, 116);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedSpeedrunPlaqueTexture = tex;
+  return tex;
+}
+
+function getJobstTieTexture(): THREE.CanvasTexture {
+  if (cachedJobstTieTexture !== null) {
+    return cachedJobstTieTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 12;
+    for (let y = -32; y < 160; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(-8, y);
+      ctx.lineTo(72, y + 36);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.75)';
+    ctx.lineWidth = 2;
+    for (let y = -18; y < 160; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(-8, y);
+      ctx.lineTo(72, y + 36);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedJobstTieTexture = tex;
+  return tex;
 }
 
 async function fetchOptionalGlb(glbPath: string, entry: GlbEntry): Promise<void> {
@@ -2196,6 +2256,449 @@ function buildSpiteImp(res: ResourceTracker, scale: number): ArticulatedParts {
   };
 }
 
+function buildDebateChimera(res: ResourceTracker, scale: number): ArticulatedParts {
+  const body = new THREE.Group();
+  const head = new THREE.Group();
+  const leftArm = new THREE.Group();
+  const rightArm = new THREE.Group();
+
+  const tracksuitMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x172033,
+      roughness: 0.62,
+      metalness: 0.14,
+    }),
+  );
+  const stripeWhiteMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.35,
+      metalness: 0.08,
+    }),
+  );
+  const tieMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      map: getJobstTieTexture(),
+      roughness: 0.42,
+      metalness: 0.12,
+    }),
+  );
+  const skinMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf1c5a4,
+      roughness: 0.54,
+      metalness: 0.04,
+    }),
+  );
+  const brownHairMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x4a2e1b,
+      roughness: 0.68,
+    }),
+  );
+  const blueHairMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.45,
+      roughness: 0.42,
+    }),
+  );
+  const beardMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x241710,
+      roughness: 0.78,
+    }),
+  );
+  const headsetMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x111318,
+      roughness: 0.32,
+      metalness: 0.72,
+    }),
+  );
+  const headsetLedMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 2.1,
+      roughness: 0.2,
+    }),
+  );
+  const boxingGloveMat = res.mat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xdc2626,
+      emissive: 0x450a0a,
+      emissiveIntensity: 0.35,
+      roughness: 0.18,
+      metalness: 0.12,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.14,
+    }),
+  );
+  const goldTrimMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.85,
+      roughness: 0.24,
+      metalness: 0.85,
+    }),
+  );
+  const eyeWhiteMat = res.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
+  const pupilMat = res.mat(new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 }));
+  const plaqueTex = getSpeedrunPlaqueTexture();
+  const plaqueMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      map: plaqueTex,
+      emissive: 0x38bdf8,
+      emissiveMap: plaqueTex,
+      emissiveIntensity: 1.55,
+      transparent: true,
+      opacity: 0.95,
+      roughness: 0.15,
+      side: THREE.DoubleSide,
+    }),
+  );
+
+  // Pint-sized Hasbulla athletic sneakers & compact tracksuit legs with white side stripes
+  for (const side of [-1, 1]) {
+    const sneakerSole = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.28, 0.1, 0.44)),
+      stripeWhiteMat,
+    );
+    sneakerSole.position.set(side * 0.25, 0.05, 0.06);
+    sneakerSole.castShadow = true;
+    body.add(sneakerSole);
+
+    const sneakerUpper = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.26, 0.14, 0.38)),
+      headsetMat,
+    );
+    sneakerUpper.position.set(side * 0.25, 0.15, 0.04);
+    sneakerUpper.castShadow = true;
+    body.add(sneakerUpper);
+
+    const leg = new THREE.Mesh(
+      res.geo(new THREE.CylinderGeometry(0.14, 0.13, 0.46, 12)),
+      tracksuitMat,
+    );
+    leg.position.set(side * 0.25, 0.41, 0);
+    leg.rotation.z = side * -0.05;
+    leg.castShadow = true;
+    body.add(leg);
+
+    const legStripe = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.035, 0.44, 0.07)),
+      stripeWhiteMat,
+    );
+    legStripe.position.set(side * 0.38, 0.41, 0);
+    body.add(legStripe);
+  }
+
+  // Compact pint-sized Hasbulla tracksuit waist & jacket torso
+  const hips = new THREE.Mesh(
+    res.geo(new THREE.CylinderGeometry(0.37, 0.34, 0.22, 14)),
+    tracksuitMat,
+  );
+  hips.position.set(0, 0.68, 0);
+  hips.castShadow = true;
+  body.add(hips);
+
+  const torso = new THREE.Mesh(
+    res.geo(new THREE.CylinderGeometry(0.41, 0.37, 0.62, 16)),
+    tracksuitMat,
+  );
+  torso.position.set(0, 1.04, 0.01);
+  torso.scale.set(1.06, 1, 0.88);
+  torso.castShadow = true;
+  body.add(torso);
+
+  // Tracksuit chest side zipper lapels
+  for (const side of [-1, 1]) {
+    const lapel = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.12, 0.48, 0.08)),
+      tracksuitMat,
+    );
+    lapel.position.set(side * 0.18, 1.08, 0.33);
+    lapel.rotation.z = side * -0.22;
+    body.add(lapel);
+
+    const shoulderStripe = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.16, 0.045, 0.12)),
+      stripeWhiteMat,
+    );
+    shoulderStripe.position.set(side * 0.36, 1.33, 0.02);
+    body.add(shoulderStripe);
+  }
+
+  // Karl Jobst's crisp white collared dress shirt + navy/red striped tie peeking out!
+  const shirtBib = new THREE.Mesh(
+    res.geo(new THREE.BoxGeometry(0.28, 0.44, 0.07)),
+    stripeWhiteMat,
+  );
+  shirtBib.position.set(0, 1.12, 0.34);
+  body.add(shirtBib);
+
+  for (const side of [-1, 1]) {
+    const shirtCollar = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.14, 0.1, 0.08)),
+      stripeWhiteMat,
+    );
+    shirtCollar.position.set(side * 0.09, 1.34, 0.36);
+    shirtCollar.rotation.z = side * -0.42;
+    body.add(shirtCollar);
+  }
+
+  const tieKnot = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.085, 0.085, 0.075)), tieMat);
+  tieKnot.position.set(0, 1.29, 0.39);
+  body.add(tieKnot);
+
+  const tieBlade = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.105, 0.34, 0.065)), tieMat);
+  tieBlade.position.set(0, 1.1, 0.39);
+  body.add(tieBlade);
+
+  const tieTip = new THREE.Mesh(res.geo(new THREE.ConeGeometry(0.074, 0.09, 4)), tieMat);
+  tieTip.rotation.x = Math.PI;
+  tieTip.rotation.y = Math.PI * 0.25;
+  tieTip.position.set(0, 0.9, 0.39);
+  body.add(tieTip);
+
+  // Proportionally larger expressive head: Destiny hair/blue streaks + goatee + gaming headset
+  head.position.set(0, 1.66, 0.05);
+
+  const neck = new THREE.Mesh(res.geo(new THREE.CylinderGeometry(0.14, 0.16, 0.16, 12)), skinMat);
+  neck.position.y = -0.26;
+  head.add(neck);
+
+  const cranium = new THREE.Mesh(res.geo(new THREE.SphereGeometry(0.35, 20, 18)), skinMat);
+  cranium.scale.set(1.02, 1.06, 0.98);
+  cranium.castShadow = true;
+  head.add(cranium);
+
+  for (const side of [-1, 1]) {
+    // Expressive intense debate eyes & angled brows
+    const sclera = new THREE.Mesh(res.geo(new THREE.SphereGeometry(0.062, 12, 10)), eyeWhiteMat);
+    sclera.position.set(side * 0.125, 0.04, 0.31);
+    sclera.scale.set(1.1, 0.95, 0.55);
+    head.add(sclera);
+
+    const pupil = new THREE.Mesh(res.geo(new THREE.SphereGeometry(0.032, 10, 10)), pupilMat);
+    pupil.position.set(side * 0.12, 0.04, 0.345);
+    head.add(pupil);
+
+    const brow = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.125, 0.032, 0.045)), beardMat);
+    brow.position.set(side * 0.13, 0.125, 0.32);
+    brow.rotation.z = side * (side < 0 ? 0.22 : -0.14);
+    head.add(brow);
+  }
+
+  const nose = new THREE.Mesh(res.geo(new THREE.ConeGeometry(0.042, 0.11, 8)), skinMat);
+  nose.rotation.x = Math.PI * 0.45;
+  nose.position.set(0, -0.01, 0.36);
+  head.add(nose);
+
+  // Destiny's neat dark goatee (mustache + side connectors + chin beard + debate smirk)
+  const mustache = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.21, 0.046, 0.065)), beardMat);
+  mustache.position.set(0, -0.095, 0.325);
+  head.add(mustache);
+
+  const chinBeard = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.2, 0.11, 0.09)), beardMat);
+  chinBeard.position.set(0, -0.22, 0.295);
+  head.add(chinBeard);
+
+  for (const side of [-1, 1]) {
+    const beardSide = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.042, 0.13, 0.065)), beardMat);
+    beardSide.position.set(side * 0.092, -0.155, 0.315);
+    head.add(beardSide);
+  }
+
+  const smirkMouth = new THREE.Mesh(
+    res.geo(new THREE.BoxGeometry(0.11, 0.035, 0.04)),
+    stripeWhiteMat,
+  );
+  smirkMouth.position.set(0.01, -0.145, 0.332);
+  smirkMouth.rotation.z = 0.08;
+  head.add(smirkMouth);
+
+  // Destiny's swept brown hair base + electric blue-streaked hair tufts!
+  const hairCap = new THREE.Mesh(
+    res.geo(new THREE.SphereGeometry(0.368, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+    brownHairMat,
+  );
+  hairCap.position.set(0, 0.03, -0.02);
+  hairCap.rotation.x = -0.16;
+  hairCap.castShadow = true;
+  head.add(hairCap);
+
+  const brownTuft = new THREE.Mesh(res.geo(new THREE.ConeGeometry(0.14, 0.36, 8)), brownHairMat);
+  brownTuft.position.set(-0.08, 0.36, 0.14);
+  brownTuft.rotation.z = -0.78;
+  brownTuft.rotation.x = 0.32;
+  head.add(brownTuft);
+
+  const blueStreakMain = new THREE.Mesh(
+    res.geo(new THREE.ConeGeometry(0.125, 0.42, 8)),
+    blueHairMat,
+  );
+  blueStreakMain.position.set(0.09, 0.38, 0.18);
+  blueStreakMain.rotation.z = -0.92;
+  blueStreakMain.rotation.x = 0.42;
+  head.add(blueStreakMain);
+
+  const blueStreakSide = new THREE.Mesh(
+    res.geo(new THREE.ConeGeometry(0.095, 0.32, 8)),
+    blueHairMat,
+  );
+  blueStreakSide.position.set(0.2, 0.31, 0.12);
+  blueStreakSide.rotation.z = -1.12;
+  blueStreakSide.rotation.x = 0.35;
+  head.add(blueStreakSide);
+
+  // Black pro-streamer gaming headset + glowing LED ring + curved boom mic!
+  const headband = new THREE.Mesh(
+    res.geo(new THREE.TorusGeometry(0.385, 0.036, 10, 24, Math.PI * 1.05)),
+    headsetMat,
+  );
+  headband.rotation.z = -0.025 * Math.PI;
+  headband.position.set(0, 0.03, -0.01);
+  head.add(headband);
+
+  for (const side of [-1, 1]) {
+    const earcup = new THREE.Mesh(
+      res.geo(new THREE.CylinderGeometry(0.145, 0.145, 0.11, 16)),
+      headsetMat,
+    );
+    earcup.rotation.z = Math.PI * 0.5;
+    earcup.position.set(side * 0.38, 0.01, -0.01);
+    earcup.castShadow = true;
+    head.add(earcup);
+
+    const earLed = new THREE.Mesh(
+      res.geo(new THREE.TorusGeometry(0.115, 0.016, 8, 20)),
+      headsetLedMat,
+    );
+    earLed.rotation.y = Math.PI * 0.5;
+    earLed.position.set(side * 0.436, 0.01, -0.01);
+    head.add(earLed);
+  }
+
+  // Boom microphone arm sweeping from left earcup to front of mouth
+  const boomArm = new THREE.Mesh(
+    res.geo(new THREE.TorusGeometry(0.33, 0.016, 8, 16, Math.PI * 0.52)),
+    headsetMat,
+  );
+  boomArm.rotation.x = Math.PI * 0.5 + 0.25;
+  boomArm.rotation.z = Math.PI * 0.96;
+  boomArm.position.set(-0.07, -0.1, 0.04);
+  head.add(boomArm);
+
+  const micFoam = new THREE.Mesh(
+    res.geo(new THREE.SphereGeometry(0.046, 10, 10)),
+    headsetMat,
+  );
+  micFoam.scale.set(1.35, 0.95, 0.95);
+  micFoam.position.set(-0.07, -0.16, 0.37);
+  head.add(micFoam);
+
+  body.add(head);
+
+  // Oversized glossy Red Boxing Gloves on compact tracksuit arms!
+  const buildBoxerArm = (armGroup: THREE.Group, side: number, isLead: boolean): void => {
+    armGroup.position.set(side * 0.46, 1.24, 0.06);
+
+    const upperSleeve = new THREE.Mesh(
+      res.geo(new THREE.CylinderGeometry(0.115, 0.105, 0.34, 12)),
+      tracksuitMat,
+    );
+    upperSleeve.position.set(side * 0.06, -0.14, 0.08);
+    upperSleeve.rotation.x = -0.45;
+    upperSleeve.rotation.z = side * -0.22;
+    upperSleeve.castShadow = true;
+    armGroup.add(upperSleeve);
+
+    const forearmSleeve = new THREE.Mesh(
+      res.geo(new THREE.CylinderGeometry(0.105, 0.11, 0.3, 12)),
+      tracksuitMat,
+    );
+    forearmSleeve.position.set(side * 0.02, -0.22, 0.26);
+    forearmSleeve.rotation.x = -1.25;
+    forearmSleeve.rotation.y = side * -0.24;
+    forearmSleeve.castShadow = true;
+    armGroup.add(forearmSleeve);
+
+    const wristCuff = new THREE.Mesh(
+      res.geo(new THREE.CylinderGeometry(0.145, 0.135, 0.14, 14)),
+      stripeWhiteMat,
+    );
+    wristCuff.position.set(-side * 0.03, -0.14, isLead ? 0.44 : 0.38);
+    wristCuff.rotation.x = -1.18;
+    wristCuff.castShadow = true;
+    armGroup.add(wristCuff);
+
+    const cuffPatch = new THREE.Mesh(
+      res.geo(new THREE.BoxGeometry(0.11, 0.05, 0.04)),
+      goldTrimMat,
+    );
+    cuffPatch.position.set(-side * 0.03, -0.09, isLead ? 0.48 : 0.42);
+    armGroup.add(cuffPatch);
+
+    // Comically oversized red boxing glove dome + tucked thumb bolster!
+    const gloveMain = new THREE.Mesh(
+      res.geo(new THREE.SphereGeometry(0.285, 18, 16)),
+      boxingGloveMat,
+    );
+    gloveMain.scale.set(0.96, 1.04, 1.18);
+    gloveMain.position.set(-side * 0.06, -0.04, isLead ? 0.64 : 0.56);
+    gloveMain.castShadow = true;
+    armGroup.add(gloveMain);
+
+    const gloveThumb = new THREE.Mesh(
+      res.geo(new THREE.SphereGeometry(0.125, 12, 10)),
+      boxingGloveMat,
+    );
+    gloveThumb.scale.set(0.85, 1.25, 0.95);
+    gloveThumb.position.set(-side * 0.22, 0.02, isLead ? 0.58 : 0.5);
+    gloveThumb.castShadow = true;
+    armGroup.add(gloveThumb);
+  };
+  buildBoxerArm(leftArm, -1, true);
+  buildBoxerArm(rightArm, 1, false);
+  body.add(leftArm, rightArm);
+
+  // Karl Jobst's floating glowing holographic "0:53 LEGEND" speedrun split-timer plaque!
+  const plaqueGroup = new THREE.Group();
+  plaqueGroup.position.set(0.92, 1.64, 0.22);
+  plaqueGroup.rotation.y = -0.26;
+
+  const plaquePlane = new THREE.Mesh(res.geo(new THREE.PlaneGeometry(0.86, 0.48)), plaqueMat);
+  plaqueGroup.add(plaquePlane);
+
+  const plaqueBorder = new THREE.Mesh(
+    res.geo(new THREE.BoxGeometry(0.9, 0.52, 0.025)),
+    headsetLedMat,
+  );
+  plaqueBorder.position.z = -0.018;
+  plaqueGroup.add(plaqueBorder);
+
+  body.add(plaqueGroup);
+
+  body.scale.setScalar(scale);
+  return {
+    body,
+    head,
+    leftArm,
+    rightArm,
+    rings: [plaqueGroup],
+    satellites: [],
+    coreMaterials: [headsetLedMat, plaqueMat],
+    bodyMaterials: [tracksuitMat, boxingGloveMat, skinMat],
+    headHeight: 2.22 * scale,
+    centerHeight: 1.12 * scale,
+    idleStyle: 'boxer',
+  };
+}
+
 function buildHumanoidSentinel(res: ResourceTracker, color: number, scale: number): ArticulatedParts {
   const body = new THREE.Group();
   const head = new THREE.Group();
@@ -2261,6 +2764,8 @@ function buildProceduralParts(
       return buildIronIvan(res, bossScale);
     case 'fandom_amalgam':
       return buildFandomAmalgam(res, bossScale);
+    case 'debate_chimera':
+      return buildDebateChimera(res, bossScale);
     case 'moral_vector':
       return buildMoralVector(res, isBoss ? 1.18 : 1.0);
     case 'bio_homunculus':
@@ -2333,6 +2838,13 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
   statusRing.position.y = 0.03;
   root.add(statusRing);
 
+  const statusIndicators = createStatusIndicators(
+    isBoss ? 1.18 : 1.0,
+    parts.centerHeight,
+    parts.headHeight,
+  );
+  root.add(statusIndicators.group);
+
   const homePos = new THREE.Vector3();
   let homeFacing = 0;
   let alive = true;
@@ -2387,6 +2899,7 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
     },
 
     setStatuses(statuses: readonly ActiveStatus[]): void {
+      statusIndicators.setStatuses(statuses);
       const first = statuses[0];
       if (first !== undefined) {
         hasStatus = true;
@@ -2399,6 +2912,7 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
 
     setAlive(nextAlive: boolean): void {
       alive = nextAlive;
+      statusIndicators.setVisible(nextAlive);
       if (!alive && activeAnim !== 'ko') {
         activeAnim = 'ko';
         animTimer = 0.5;
@@ -2451,6 +2965,7 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
         case 'ko':
           animDuration = 0.55;
           alive = false;
+          statusIndicators.setVisible(false);
           break;
         case 'phase_shift':
           animDuration = 0.58;
@@ -2551,8 +3066,33 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
           parts.rightArm.rotation.z = Math.max(0, puff) * 0.05;
           break;
         }
+        case 'boxer': {
+          // Bouncy, feisty prizefighter footwork + alternating boxing-glove jabs + hovering 0:53 plaque!
+          const hop = Math.abs(Math.sin(t * 5.8));
+          const weave = Math.sin(t * 2.9);
+          parts.body.position.y = hop * 0.11;
+          parts.body.rotation.z = weave * 0.065;
+          parts.body.rotation.y = weave * 0.11;
+          parts.head.rotation.z = -weave * 0.08;
+          parts.head.rotation.x = 0.06 + Math.sin(t * 5.8) * 0.055;
+          parts.leftArm.rotation.x = -0.14 - Math.max(0, Math.sin(t * 5.8)) * 0.34;
+          parts.rightArm.rotation.x = -0.1 - Math.max(0, -Math.sin(t * 5.8)) * 0.28;
+          const plaque = parts.rings[0];
+          if (plaque !== undefined) {
+            plaque.position.y = 1.64 + Math.sin(t * 3.1) * 0.09;
+            plaque.rotation.z = Math.sin(t * 2.2) * 0.04;
+          }
+          break;
+        }
         default:
           assertNever(parts.idleStyle);
+      }
+
+      if (alive) {
+        statusIndicators.setVisible(true);
+        statusIndicators.tick(dt, t, 0);
+      } else {
+        statusIndicators.setVisible(false);
       }
 
       if (hasStatus && alive) {
@@ -2657,6 +3197,7 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
 
     dispose(): void {
       disposed = true;
+      statusIndicators.dispose();
       res.dispose();
       if (glbVisual !== null) {
         visualHolder.remove(glbVisual);
