@@ -30,18 +30,18 @@ export interface PlayableTemplate {
 }
 
 export const PORTRAIT_PATHS: Readonly<Record<CharacterId, string>> = {
-  zach: '/portraits/zach.jpg',
-  ben: '/portraits/ben.jpg',
+  zach: '/portraits/zach_sprite.png',
+  ben: '/portraits/ben_sprite.png',
   tom: '/portraits/tom.png',
   josh: '/portraits/josh.jpg',
   izzy: '/portraits/izzy.png',
   noah: '/portraits/noah.jpg',
   alex: '/portraits/alex.jpg',
   kent: '/portraits/kent.jpg',
-  siegel: '/portraits/siegel.png',
-  ethan_major: '/portraits/ethan_major.jpg',
-  ethan_maione: '/portraits/ethan_maione.png',
-  steven: '/portraits/steven.png',
+  siegel: '/portraits/siegel_sprite.png',
+  ethan_major: '/portraits/ethan_major_sprite.png',
+  ethan_maione: '/portraits/ethan_maione_sprite.png',
+  steven: '/portraits/steven_sprite.png',
   ayako: '/portraits/ayako.jpg',
   max: '/portraits/max.png',
 };

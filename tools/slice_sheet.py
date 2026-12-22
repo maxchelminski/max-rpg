@@ -56,6 +56,16 @@ def flood_key_magenta(img: Image.Image) -> Image.Image:
         try_push(cx, cy - 1)
         try_push(cx, cy + 1)
 
+    # Second pass: clear enclosed pockets of pure studio magenta (e.g. between legs & cloak)
+    for y in range(h):
+        for x in range(w):
+            if visited[y][x]:
+                continue
+            r, g, b, _ = px[x, y]
+            if r > 205 and b > 195 and g < 65 and abs(r - b) < 55:
+                visited[y][x] = True
+                px[x, y] = (0, 0, 0, 0)
+
     # 1px boundary despill to suppress pink JPEG halos on hair/fur edges
     for y in range(1, h - 1):
         for x in range(1, w - 1):
