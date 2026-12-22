@@ -1046,6 +1046,9 @@ export class VfxSystem {
       case 'gaslight_wiki':
         this.spawnGaslightWiki(origin, options);
         break;
+      case 'poop_sling':
+        this.spawnPoopSling(origin, options);
+        break;
       default:
         assertNever(kind);
     }
@@ -2772,7 +2775,7 @@ export class VfxSystem {
     const uProgress = { value: 0 };
     const uTime = { value: 0 };
 
-    // Blazing DQ-style rising purple-violet Psyche-Up flame columns (directly inspired by inspiration4.png!)
+    // Freezing glacier-blue / frost-cyan chill aura + icy vapor (Naked Outing!)
     const purpleFlameMat = new THREE.ShaderMaterial({
       vertexShader: VORTEX_VERT,
       fragmentShader: AURA_FRAG,
@@ -2783,8 +2786,8 @@ export class VfxSystem {
       uniforms: {
         uProgress,
         uTime,
-        uColorA: { value: new THREE.Color(0xf3e8ff) },
-        uColorB: { value: new THREE.Color(0x9333ea) },
+        uColorA: { value: new THREE.Color(0xe0f2fe) },
+        uColorB: { value: new THREE.Color(0x38bdf8) },
       },
     });
     const deepVioletMat = new THREE.ShaderMaterial({
@@ -2797,33 +2800,48 @@ export class VfxSystem {
       uniforms: {
         uProgress,
         uTime,
-        uColorA: { value: new THREE.Color(0xc084fc) },
-        uColorB: { value: new THREE.Color(0x581c87) },
+        uColorA: { value: new THREE.Color(0xbae6fd) },
+        uColorB: { value: new THREE.Color(0x0284c7) },
       },
     });
     const rainMat = new THREE.MeshBasicMaterial({
-      color: 0xe2e8f0,
+      color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const violetRainMat = new THREE.MeshBasicMaterial({
-      color: 0xc4b5fd,
+      color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.86,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const groundRingMat = new THREE.MeshBasicMaterial({
-      color: 0xc084fc,
+      color: 0x38bdf8,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    materials.push(purpleFlameMat, deepVioletMat, rainMat, violetRainMat, groundRingMat);
+    const snowflakeMat = new THREE.MeshBasicMaterial({
+      color: 0xf0f9ff,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(
+      purpleFlameMat,
+      deepVioletMat,
+      rainMat,
+      violetRainMat,
+      groundRingMat,
+      snowflakeMat,
+    );
 
     const innerCylGeo = new THREE.CylinderGeometry(0.92 * scale, 1.15 * scale, 3.45 * scale, 24, 1, true);
     const outerCylGeo = new THREE.CylinderGeometry(1.28 * scale, 1.48 * scale, 3.85 * scale, 24, 1, true);
@@ -2872,12 +2890,40 @@ export class VfxSystem {
       });
     }
 
+    // 10 crisp 6-pointed crystalline snowflake emblems drifting & spinning around the caster
+    const flakeBarGeo = new THREE.BoxGeometry(0.36 * scale, 0.045 * scale, 0.02 * scale);
+    geometries.push(flakeBarGeo);
+    interface SnowFlake {
+      readonly holder: THREE.Group;
+      readonly ang: number;
+      readonly rad: number;
+      readonly baseY: number;
+      readonly spin: number;
+    }
+    const flakes: SnowFlake[] = [];
+    for (let f = 0; f < 10; f += 1) {
+      const holder = new THREE.Group();
+      for (let b = 0; b < 3; b += 1) {
+        const bar = new THREE.Mesh(flakeBarGeo, snowflakeMat);
+        bar.rotation.z = (b / 3) * Math.PI;
+        holder.add(bar);
+      }
+      group.add(holder);
+      flakes.push({
+        holder,
+        ang: (f / 10) * Math.PI * 2,
+        rad: (0.95 + (f % 3) * 0.35) * scale,
+        baseY: (1.2 + (f % 4) * 0.7) * scale,
+        spin: (f % 2 === 0 ? 1 : -1) * (2.6 + (f % 3) * 0.7),
+      });
+    }
+
     this.root.add(group);
     this.active.push({
       group,
-      duration: 1.48,
+      duration: 1.55,
       elapsed: 0,
-      faceCameraMeshes: [flameSheet],
+      faceCameraMeshes: [flameSheet, ...flakes.map((fl) => fl.holder)],
       shaderUniforms: [{ uProgress, uTime }],
       geometries,
       materials,
@@ -2889,6 +2935,7 @@ export class VfxSystem {
         groundRingMat.opacity = env * 0.88;
         rainMat.opacity = env * 0.92;
         violetRainMat.opacity = env * 0.88;
+        snowflakeMat.opacity = env * 0.95;
 
         const maxH = 4.6 * scale;
         for (const st of streaks) {
@@ -2896,6 +2943,13 @@ export class VfxSystem {
           const y = (1 - cycle) * maxH + 0.25 * scale;
           const driftX = (cycle - 0.5) * Math.tan(slantAngle) * maxH * 0.45;
           st.mesh.position.set(st.baseX + driftX, y, st.baseZ);
+        }
+
+        for (const fl of flakes) {
+          const a = fl.ang + p * 2.2;
+          const y = Math.max(0.25, fl.baseY - p * 0.85 * scale);
+          fl.holder.position.set(Math.cos(a) * fl.rad, y, Math.sin(a) * fl.rad);
+          fl.holder.rotation.z += dt * fl.spin;
         }
       },
     });
@@ -7817,6 +7871,168 @@ export class VfxSystem {
           );
           blk.rotation.x += dt * 12.0;
           blk.rotation.y += dt * 9.0;
+        }
+      },
+    });
+  }
+
+  // Poop Sling: parabolic stacked brown swirl projectile + splat droplets + wavy olive-brown stink wisps
+  private spawnPoopSling(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const startWorld = options?.actorPos
+      ? new THREE.Vector3(options.actorPos.x, origin.y + 0.25 * scale, options.actorPos.z)
+      : new THREE.Vector3(origin.x - 2.6 * scale, origin.y + 1.1 * scale, origin.z + 1.4 * scale);
+
+    const group = new THREE.Group();
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const brownMat = new THREE.MeshStandardMaterial({
+      color: 0x6b3e1f,
+      roughness: 0.55,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 1,
+    });
+    const darkBrownMat = new THREE.MeshStandardMaterial({
+      color: 0x452512,
+      roughness: 0.65,
+      transparent: true,
+      opacity: 1,
+    });
+    const stinkMat = new THREE.MeshBasicMaterial({
+      color: 0x84a93c,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const splatRingMat = new THREE.MeshBasicMaterial({
+      color: 0x5c3317,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    materials.push(brownMat, darkBrownMat, stinkMat, splatRingMat);
+
+    // Classic stacked 3-tier swirl projectile
+    const projectile = new THREE.Group();
+    const tier1Geo = new THREE.TorusGeometry(0.24 * scale, 0.14 * scale, 8, 16);
+    const tier2Geo = new THREE.TorusGeometry(0.16 * scale, 0.11 * scale, 8, 16);
+    const tipGeo = new THREE.ConeGeometry(0.14 * scale, 0.28 * scale, 10);
+    geometries.push(tier1Geo, tier2Geo, tipGeo);
+
+    const t1 = new THREE.Mesh(tier1Geo, darkBrownMat);
+    t1.rotation.x = Math.PI * 0.5;
+    const t2 = new THREE.Mesh(tier2Geo, brownMat);
+    t2.rotation.x = Math.PI * 0.5;
+    t2.position.y = 0.16 * scale;
+    const tip = new THREE.Mesh(tipGeo, brownMat);
+    tip.position.y = 0.34 * scale;
+    projectile.add(t1, t2, tip);
+    group.add(projectile);
+
+    // Impact splat droplets & ring
+    const dropGeo = new THREE.SphereGeometry(0.11 * scale, 7, 7);
+    const ringGeo = new THREE.RingGeometry(0.2 * scale, 0.92 * scale, 20);
+    const wispGeo = new THREE.TorusGeometry(0.22 * scale, 0.032 * scale, 6, 12, Math.PI * 1.15);
+    geometries.push(dropGeo, ringGeo, wispGeo);
+
+    const splatRing = new THREE.Mesh(ringGeo, splatRingMat);
+    splatRing.position.copy(origin);
+    splatRing.rotation.x = -Math.PI * 0.5;
+    splatRing.position.y = 0.08;
+    group.add(splatRing);
+
+    interface DropParticle {
+      readonly mesh: THREE.Mesh;
+      readonly vx: number;
+      readonly vy: number;
+      readonly vz: number;
+    }
+    const drops: DropParticle[] = [];
+    for (let i = 0; i < 14; i += 1) {
+      const mesh = new THREE.Mesh(dropGeo, i % 2 === 0 ? brownMat : darkBrownMat);
+      mesh.position.copy(origin);
+      mesh.visible = false;
+      const ang = (i / 14) * Math.PI * 2;
+      const spd = (1.6 + (i % 3) * 0.9) * scale;
+      group.add(mesh);
+      drops.push({
+        mesh,
+        vx: Math.cos(ang) * spd,
+        vy: (1.5 + (i % 4) * 0.55) * scale,
+        vz: Math.sin(ang) * spd,
+      });
+    }
+
+    const wisps: THREE.Mesh[] = [];
+    for (let w = 0; w < 4; w += 1) {
+      const wisp = new THREE.Mesh(wispGeo, stinkMat);
+      wisp.visible = false;
+      wisp.rotation.z = Math.PI * 0.5;
+      group.add(wisp);
+      wisps.push(wisp);
+    }
+
+    let impacted = false;
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 1.45,
+      elapsed: 0,
+      faceCameraMeshes: [],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        if (p < 0.42) {
+          const fly = p / 0.42;
+          projectile.position.lerpVectors(startWorld, origin, fly);
+          projectile.position.y += Math.sin(fly * Math.PI) * 1.95 * scale;
+          projectile.rotation.x += dt * 11;
+          projectile.rotation.z += dt * 8;
+        } else {
+          if (!impacted) {
+            impacted = true;
+            projectile.visible = false;
+            this.triggerScreenShake(0.24, 0.28);
+            this.triggerHitStop(0.05);
+            for (const d of drops) {
+              d.mesh.visible = true;
+            }
+            for (const wi of wisps) {
+              wi.visible = true;
+            }
+          }
+          const post = (p - 0.42) / 0.58;
+          const fade = Math.max(0, 1 - post);
+          brownMat.opacity = fade;
+          darkBrownMat.opacity = fade;
+          splatRingMat.opacity = Math.sin(post * Math.PI) * 0.72;
+          splatRing.scale.setScalar(0.5 + post * 1.85);
+          stinkMat.opacity = Math.sin(post * Math.PI) * 0.85;
+
+          for (const d of drops) {
+            d.mesh.position.set(
+              origin.x + d.vx * post * 0.9,
+              Math.max(0.08, origin.y + d.vy * post - 2.6 * post * post * scale),
+              origin.z + d.vz * post * 0.9,
+            );
+            d.mesh.scale.setScalar(Math.max(0.2, fade * 1.1));
+          }
+
+          for (let w = 0; w < wisps.length; w += 1) {
+            const wi = wisps[w];
+            if (wi === undefined) continue;
+            const xOff = (w - 1.5) * 0.42 * scale;
+            wi.position.set(
+              origin.x + xOff + Math.sin(post * 12 + w) * 0.14 * scale,
+              origin.y + 0.35 * scale + post * 1.65 * scale,
+              origin.z,
+            );
+          }
         }
       },
     });

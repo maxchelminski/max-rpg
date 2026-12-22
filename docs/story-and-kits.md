@@ -320,10 +320,10 @@ Core 4-element cycle (`1.5×` **WEAK**, `0.75×` **RESIST**, `1.0×` **NEUTRAL**
 
 | id | name | element | target | mpCost | power | effect summary |
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
-| `max_psyche_up` | November Rain Asceticism | `support` | `self` | 10 | 0 | Grants **`charged`** (2×) + **`atk_up`** (2 turns) + **+15 MP** (`november_rain`). |
-| `max_vacuum_wave` | Vacuum Wave | `entropy` | `all_enemies` | 16 | 54 | Swirling violet-black vortex (`vacuum`); **30% chance `def_down`** (2 turns). |
-| `max_gaslight` | Gaslight Fabrication | `brainrot` | `enemy` | 14 | 50 | **`dispel`**s buffs + **45% chance `stun`** (1 turn) (`debuff`). |
-| `max_imperial_verdict` | H100 Cluster Overdrive *(P2)* | `audit` | `all_enemies` | 28 | 84 | GPU cluster nuke (`h100_overdrive`); **`dispel`**s party `guard`. |
+| `max_psyche_up` | Naked Outing | `support` | `self` | 10 | 0 | Freezing chill! Grants **`charged`** (2×) + **`atk_up`** (2 turns) + **+15 MP** (`november_rain`). |
+| `max_vacuum_wave` | Unchecked Power | `entropy` | `all_enemies` | 16 | 54 | Swirling violet-black vortex (`vacuum`); **30% chance `def_down`** (2 turns). |
+| `max_gaslight` | Poop Sling | `brainrot` | `enemy` | 14 | 50 | **`dispel`**s buffs + **45% chance `stun`** (1 turn) (`poop_sling`). |
+| `max_imperial_verdict` | GPU Cluster Overdrive *(P2)* | `audit` | `all_enemies` | 28 | 84 | GPU cluster nuke (`h100_overdrive`); **`dispel`**s party `guard`. |
 
 ---
 

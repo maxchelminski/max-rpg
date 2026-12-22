@@ -905,6 +905,7 @@ function isCasterOriginVfx(vfx: MoveDef['vfx']): boolean {
     case 'gavel_slam':
     case 'bio_plume':
     case 'gaslight_wiki':
+    case 'poop_sling':
       return false;
     default:
       return assertNever(vfx);
@@ -959,6 +960,7 @@ function isSignatureVfx(vfx: MoveDef['vfx']): boolean {
     case 'gene_helix':
     case 'bio_plume':
     case 'gaslight_wiki':
+    case 'poop_sling':
       return true;
     case 'slash':
     case 'vacuum':
@@ -1029,6 +1031,7 @@ function isPhysicalLungeVfx(vfx: MoveDef['vfx']): boolean {
     case 'gene_helix':
     case 'bio_plume':
     case 'gaslight_wiki':
+    case 'poop_sling':
       return false;
     default:
       return assertNever(vfx);
@@ -1045,6 +1048,8 @@ function isMultiHitCapableVfx(vfx: MoveDef['vfx']): boolean {
     case 'surreal_text':
     case 'gaslight_wiki':
       return true;
+    case 'poop_sling':
+      return false;
     case 'slash':
     case 'vacuum':
     case 'aura':

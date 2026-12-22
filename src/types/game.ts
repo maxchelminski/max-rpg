@@ -111,7 +111,8 @@ export interface MoveDef {
     | 'gavel_slam'
     | 'gene_helix'
     | 'bio_plume'
-    | 'gaslight_wiki';
+    | 'gaslight_wiki'
+    | 'poop_sling';
 }
 
 export type ItemId =

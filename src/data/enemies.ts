@@ -631,11 +631,11 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
     moves: [
       {
         id: 'max_psyche_up',
-        name: 'November Rain Asceticism',
+        name: 'Naked Outing',
         element: 'support',
         target: 'self',
         mpCost: 10,
-        description: 'Charged (2×), Atk Up & +15 MP.',
+        description: 'Freezing chill! Charged (2×), Atk Up & +15 MP.',
         effects: [
           { kind: 'status', status: 'charged', turns: 2, chance: 1 },
           { kind: 'status', status: 'atk_up', turns: 2, chance: 1 },
@@ -645,7 +645,7 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
       },
       {
         id: 'max_vacuum_wave',
-        name: 'Vacuum Wave',
+        name: 'Unchecked Power',
         element: 'entropy',
         target: 'all_enemies',
         mpCost: 16,
@@ -658,7 +658,7 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
       },
       {
         id: 'max_gaslight',
-        name: 'Gaslight Fabrication',
+        name: 'Poop Sling',
         element: 'brainrot',
         target: 'enemy',
         mpCost: 14,
@@ -668,11 +668,11 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
           { kind: 'damage', power: 50 },
           { kind: 'status', status: 'stun', turns: 1, chance: 0.45 },
         ],
-        vfx: 'gaslight_wiki',
+        vfx: 'poop_sling',
       },
       {
         id: 'max_imperial_verdict',
-        name: 'H100 Cluster Overdrive',
+        name: 'GPU Cluster Overdrive',
         element: 'audit',
         target: 'all_enemies',
         mpCost: 28,
