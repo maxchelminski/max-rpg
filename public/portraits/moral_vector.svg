@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" shape-rendering="crispEdges">
+  <!-- Deep obsidian tribunal background -->
+  <rect width="128" height="128" fill="#0b1020"/>
+  <rect x="4" y="4" width="120" height="120" fill="none" stroke="#f59e0b" stroke-width="4"/>
+  <rect x="10" y="10" width="108" height="108" fill="none" stroke="#1e293b" stroke-width="2"/>
+  <!-- Outer grid lines -->
+  <rect x="16" y="62" width="96" height="4" fill="#164e63" opacity="0.6"/>
+  <rect x="62" y="16" width="4" height="96" fill="#164e63" opacity="0.6"/>
+  <!-- Floating gold gimbal ring -->
+  <rect x="28" y="24" width="72" height="6" fill="#f59e0b"/>
+  <rect x="28" y="98" width="72" height="6" fill="#f59e0b"/>
+  <rect x="22" y="30" width="6" height="68" fill="#d97706"/>
+  <rect x="100" y="30" width="6" height="68" fill="#d97706"/>
+  <!-- Inner cyan orbital corners -->
+  <rect x="34" y="34" width="12" height="4" fill="#22d3ee"/>
+  <rect x="34" y="38" width="4" height="10" fill="#22d3ee"/>
+  <rect x="82" y="34" width="12" height="4" fill="#22d3ee"/>
+  <rect x="90" y="38" width="4" height="10" fill="#22d3ee"/>
+  <rect x="34" y="90" width="12" height="4" fill="#22d3ee"/>
+  <rect x="34" y="80" width="4" height="10" fill="#22d3ee"/>
+  <rect x="82" y="90" width="12" height="4" fill="#22d3ee"/>
+  <rect x="90" y="80" width="4" height="10" fill="#22d3ee"/>
+  <!-- Obsidian diamond core -->
+  <polygon points="64,26 98,64 64,102 30,64" fill="#111827" stroke="#fbbf24" stroke-width="4"/>
+  <polygon points="64,38 86,64 64,90 42,64" fill="#0f172a" stroke="#06b6d4" stroke-width="3"/>
+  <!-- Scanner visor eye -->
+  <rect x="46" y="58" width="36" height="12" fill="#020617"/>
+  <rect x="48" y="60" width="32" height="8" fill="#06b6d4"/>
+  <rect x="58" y="60" width="12" height="8" fill="#e0f2fe"/>
+  <rect x="62" y="62" width="4" height="4" fill="#ef4444"/>
+  <!-- Corner accent pips -->
+  <rect x="14" y="14" width="6" height="6" fill="#22d3ee"/>
+  <rect x="108" y="14" width="6" height="6" fill="#22d3ee"/>
+  <rect x="14" y="108" width="6" height="6" fill="#f59e0b"/>
+  <rect x="108" y="108" width="6" height="6" fill="#f59e0b"/>
+</svg>
