@@ -18,9 +18,16 @@ export interface SpriteRig {
   dispose(): void;
 }
 
+interface SpritePoseSet {
+  readonly idle1: THREE.Texture;
+  readonly idle2?: THREE.Texture;
+  readonly attack?: THREE.Texture;
+  readonly hurt?: THREE.Texture;
+}
+
 const portraitTextureCache = new Map<string, THREE.CanvasTexture>();
-const spriteSheetProbeCache = new Map<string, 'checking' | 'missing' | THREE.Texture>();
-const spriteSheetWaiters = new Map<string, Array<(tex: THREE.Texture) => void>>();
+const spriteSetCache = new Map<string, 'checking' | 'missing' | SpritePoseSet>();
+const spriteSetWaiters = new Map<string, Array<(set: SpritePoseSet) => void>>();
 
 function statusToColor(status: StatusKind): number {
   switch (status) {
@@ -148,61 +155,86 @@ function getOrLoadPortraitCardTexture(portraitUrl: string): THREE.CanvasTexture 
   return tex;
 }
 
-async function probeOptionalFullSprite(spriteId: string): Promise<void> {
-  const url = `/sprites/${spriteId}/idle.png`;
+async function loadOptionalImageTexture(url: string): Promise<THREE.Texture | null> {
   try {
     const res = await fetch(url);
     const ct = res.headers.get('content-type') ?? '';
     if (!res.ok || !ct.startsWith('image/')) {
-      spriteSheetProbeCache.set(spriteId, 'missing');
-      spriteSheetWaiters.delete(spriteId);
-      return;
+      return null;
     }
     const blob = await res.blob();
     const objectUrl = URL.createObjectURL(blob);
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      objectUrl,
-      (loadedTex) => {
-        URL.revokeObjectURL(objectUrl);
-        loadedTex.colorSpace = THREE.SRGBColorSpace;
-        spriteSheetProbeCache.set(spriteId, loadedTex);
-        const waiters = spriteSheetWaiters.get(spriteId);
-        spriteSheetWaiters.delete(spriteId);
-        if (waiters !== undefined) {
-          for (const w of waiters) {
-            w(loadedTex);
-          }
-        }
-      },
-      undefined,
-      () => {
-        URL.revokeObjectURL(objectUrl);
-        spriteSheetProbeCache.set(spriteId, 'missing');
-        spriteSheetWaiters.delete(spriteId);
-      },
-    );
+    return await new Promise<THREE.Texture | null>((resolve) => {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        objectUrl,
+        (loadedTex) => {
+          URL.revokeObjectURL(objectUrl);
+          loadedTex.colorSpace = THREE.SRGBColorSpace;
+          resolve(loadedTex);
+        },
+        undefined,
+        () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve(null);
+        },
+      );
+    });
   } catch {
-    spriteSheetProbeCache.set(spriteId, 'missing');
-    spriteSheetWaiters.delete(spriteId);
+    return null;
   }
 }
 
-function checkOptionalFullSprite(spriteId: string, onFound: (tex: THREE.Texture) => void): void {
-  const state = spriteSheetProbeCache.get(spriteId);
+async function probeOptionalFullSprite(spriteId: string): Promise<void> {
+  const base = `/sprites/${spriteId}`;
+  const idle1 =
+    (await loadOptionalImageTexture(`${base}/idle1.png`)) ??
+    (await loadOptionalImageTexture(`${base}/idle.png`));
+
+  if (idle1 === null) {
+    spriteSetCache.set(spriteId, 'missing');
+    spriteSetWaiters.delete(spriteId);
+    return;
+  }
+
+  const [idle2, attack, hurt] = await Promise.all([
+    loadOptionalImageTexture(`${base}/idle2.png`),
+    loadOptionalImageTexture(`${base}/attack.png`),
+    loadOptionalImageTexture(`${base}/hurt.png`),
+  ]);
+
+  const set: SpritePoseSet = {
+    idle1,
+    ...(idle2 !== null ? { idle2 } : {}),
+    ...(attack !== null ? { attack } : {}),
+    ...(hurt !== null ? { hurt } : {}),
+  };
+
+  spriteSetCache.set(spriteId, set);
+  const waiters = spriteSetWaiters.get(spriteId);
+  spriteSetWaiters.delete(spriteId);
+  if (waiters !== undefined) {
+    for (const w of waiters) {
+      w(set);
+    }
+  }
+}
+
+function checkOptionalFullSprite(spriteId: string, onFound: (set: SpritePoseSet) => void): void {
+  const state = spriteSetCache.get(spriteId);
   if (state !== undefined) {
-    if (state instanceof THREE.Texture) {
-      onFound(state);
-    } else if (state === 'checking') {
-      const list = spriteSheetWaiters.get(spriteId);
+    if (state === 'checking') {
+      const list = spriteSetWaiters.get(spriteId);
       if (list !== undefined) {
         list.push(onFound);
       }
+    } else if (state !== 'missing') {
+      onFound(state);
     }
     return;
   }
-  spriteSheetProbeCache.set(spriteId, 'checking');
-  spriteSheetWaiters.set(spriteId, [onFound]);
+  spriteSetCache.set(spriteId, 'checking');
+  spriteSetWaiters.set(spriteId, [onFound]);
   void probeOptionalFullSprite(spriteId);
 }
 
@@ -394,11 +426,22 @@ export function createSpriteRig(
   cardRig.add(auraGlowPlane);
 
   let disposed = false;
-  // Silently check for Phase 2 Nano Banana cutout sprite (/sprites/<spriteId>/idle.png)
-  checkOptionalFullSprite(spec.spriteId, (fullTex) => {
+  let poseSet: SpritePoseSet | null = null;
+  let currentTex: THREE.Texture = portraitTex;
+
+  const setDisplayedTex = (nextTex: THREE.Texture): void => {
+    if (currentTex !== nextTex) {
+      currentTex = nextTex;
+      portraitMat.map = nextTex;
+      portraitMat.needsUpdate = true;
+    }
+  };
+
+  // Silently check for Phase 2 animated cutout sprites (/sprites/<spriteId>/{idle1,idle2,attack,hurt}.png)
+  checkOptionalFullSprite(spec.spriteId, (foundSet) => {
     if (disposed) return;
-    portraitMat.map = fullTex;
-    portraitMat.needsUpdate = true;
+    poseSet = foundSet;
+    setDisplayedTex(foundSet.idle1);
     frameGroup.visible = false;
     portraitPlane.scale.set(1.25, 1.18, 1);
   });
@@ -597,6 +640,20 @@ export function createSpriteRig(
           }
           default:
             assertNever(activeAnim);
+        }
+      }
+
+      if (poseSet !== null) {
+        if (!alive || activeAnim === 'hurt' || activeAnim === 'ko') {
+          setDisplayedTex(poseSet.hurt ?? poseSet.idle1);
+        } else if (activeAnim === 'attack' || activeAnim === 'cast' || activeAnim === 'phase_shift') {
+          setDisplayedTex(poseSet.attack ?? poseSet.idle1);
+        } else if (poseSet.idle2 !== undefined) {
+          // True 2-frame JRPG idle animation ping-ponging every ~420ms
+          const useFrame2 = Math.floor(t / 0.42) % 2 === 1;
+          setDisplayedTex(useFrame2 ? poseSet.idle2 : poseSet.idle1);
+        } else {
+          setDisplayedTex(poseSet.idle1);
         }
       }
 
