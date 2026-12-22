@@ -810,7 +810,7 @@ body,
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 20;
+  z-index: 35;
 }
 
 .battle-popup-layer {
