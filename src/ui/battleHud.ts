@@ -81,6 +81,7 @@ export class BattleHudController {
   private pendingTarget: PendingSelection | null = null;
   private highlightedTargetId: UnitId | null = null;
   private locked = false;
+  private popupSeq = 0;
   private readonly cardByUnitId = new Map<UnitId, HTMLButtonElement>();
   private readonly keydownHandler: (ev: KeyboardEvent) => void;
 
@@ -131,58 +132,80 @@ export class BattleHudController {
     this.render();
   }
 
+  public updateDisplayState(state: BattleState): void {
+    this.state = state;
+    this.locked = true;
+    this.renderTopAndBottom();
+  }
+
+  public setBanner(text: string): void {
+    this.logBanner.textContent = text;
+    this.logBanner.hidden = false;
+    this.logBanner.style.fontWeight = '700';
+  }
+
+  public spawnEventPopup(ev: BattleEvent): void {
+    const idx = this.popupSeq;
+    this.popupSeq = (this.popupSeq + 1) % 3;
+    this.renderEventPopup(ev, idx);
+  }
+
   public spawnPopups(events: readonly BattleEvent[]): void {
     events.forEach((ev, idx) => {
-      if (ev.kind === 'damage') {
-        const anchor =
-          this.cb.getAnchor(ev.targetId) ??
-          unitFallbackAnchor(this.state, ev.targetId);
-        const jitterX = ((idx % 3) - 1) * 18;
-        const burst = el(
-          'div',
-          `starburst burst-${ev.effective}${ev.charged ? ' burst-charged' : ''}`,
-        );
-        burst.style.left = `${String(anchor.x + jitterX)}px`;
-        burst.style.top = `${String(anchor.y - 24)}px`;
-        burst.appendChild(el('span', 'burst-num', String(ev.amount)));
-        if (ev.effective === 'weak') {
-          burst.appendChild(el('span', 'burst-tag', 'WEAK!'));
-        } else if (ev.effective === 'resist') {
-          burst.appendChild(el('span', 'burst-tag', 'RESIST'));
-        } else if (ev.charged) {
-          burst.appendChild(el('span', 'burst-tag', '2×!'));
-        }
-        this.popupLayer.appendChild(burst);
-        window.setTimeout(() => {
-          burst.remove();
-        }, 950);
-      } else if (ev.kind === 'heal') {
-        const anchor =
-          this.cb.getAnchor(ev.targetId) ??
-          unitFallbackAnchor(this.state, ev.targetId);
-        const pop = el(
-          'div',
-          ev.resource === 'hp' ? 'float-pop pop-hp' : 'float-pop pop-mp',
-          `+${String(ev.amount)} ${ev.resource.toUpperCase()}`,
-        );
-        pop.style.left = `${String(anchor.x)}px`;
-        pop.style.top = `${String(anchor.y - 20)}px`;
-        this.popupLayer.appendChild(pop);
-        window.setTimeout(() => {
-          pop.remove();
-        }, 900);
-      } else if (ev.kind === 'phase_shift') {
-        const banner = el('div', 'phase-banner');
-        banner.append(
-          el('div', 'phase-title', ev.title),
-          el('div', 'phase-line', ev.dialogue),
-        );
-        this.popupLayer.appendChild(banner);
-        window.setTimeout(() => {
-          banner.remove();
-        }, 2600);
-      }
+      this.renderEventPopup(ev, idx);
     });
+  }
+
+  private renderEventPopup(ev: BattleEvent, idx: number): void {
+    if (ev.kind === 'damage') {
+      const anchor =
+        this.cb.getAnchor(ev.targetId) ??
+        unitFallbackAnchor(this.state, ev.targetId);
+      const jitterX = ((idx % 3) - 1) * 18;
+      const burst = el(
+        'div',
+        `starburst burst-${ev.effective}${ev.charged ? ' burst-charged' : ''}`,
+      );
+      burst.style.left = `${String(anchor.x + jitterX)}px`;
+      burst.style.top = `${String(anchor.y - 24)}px`;
+      burst.appendChild(el('span', 'burst-num', String(ev.amount)));
+      if (ev.effective === 'weak') {
+        burst.appendChild(el('span', 'burst-tag', 'WEAK!'));
+      } else if (ev.effective === 'resist') {
+        burst.appendChild(el('span', 'burst-tag', 'RESIST'));
+      } else if (ev.charged) {
+        burst.appendChild(el('span', 'burst-tag', '2×!'));
+      }
+      this.popupLayer.appendChild(burst);
+      window.setTimeout(() => {
+        burst.remove();
+      }, 950);
+    } else if (ev.kind === 'heal') {
+      const anchor =
+        this.cb.getAnchor(ev.targetId) ??
+        unitFallbackAnchor(this.state, ev.targetId);
+      const pop = el(
+        'div',
+        ev.resource === 'hp' ? 'float-pop pop-hp' : 'float-pop pop-mp',
+        `+${String(ev.amount)} ${ev.resource.toUpperCase()}`,
+      );
+      pop.style.left = `${String(anchor.x)}px`;
+      pop.style.top = `${String(anchor.y - 20)}px`;
+      this.popupLayer.appendChild(pop);
+      window.setTimeout(() => {
+        pop.remove();
+      }, 900);
+    } else if (ev.kind === 'phase_shift') {
+      const banner = el('div', 'phase-banner');
+      banner.append(
+        el('div', 'phase-title', ev.title),
+        el('div', 'phase-line', ev.dialogue),
+      );
+      this.popupLayer.appendChild(banner);
+      window.setTimeout(() => {
+        banner.remove();
+      }, 2600);
+    }
   }
 
   private findNextLivingSlot(startIdx: number): number {
@@ -402,10 +425,9 @@ export class BattleHudController {
     return wrap;
   }
 
-  private render(): void {
+  private renderTopAndBottom(): void {
     this.topLayer.textContent = '';
     this.bottomDeck.textContent = '';
-    this.overlayLayer.textContent = '';
     this.cardByUnitId.clear();
 
     const validTargets = this.getValidTargets();
@@ -472,12 +494,6 @@ export class BattleHudController {
       enemyStrip.appendChild(card);
     }
     this.topLayer.appendChild(enemyStrip);
-
-    // Recent log line
-    const latestLog = this.state.log[this.state.log.length - 1] ?? '';
-    this.logBanner.textContent = this.pendingTarget
-      ? 'Hover or ←/→ to aim · Click or Enter to confirm · Esc to cancel'
-      : latestLog;
 
     // Bottom Left: Active Party cards
     const partyCol = el('div', 'party-col');
@@ -764,6 +780,21 @@ export class BattleHudController {
     }
 
     this.bottomDeck.append(partyCol, cmdCol);
+  }
+
+  private render(): void {
+    this.overlayLayer.textContent = '';
+
+    this.renderTopAndBottom();
+
+    // Recent log line
+    const latestLog = this.state.log[this.state.log.length - 1] ?? '';
+    this.setBanner(
+      this.pendingTarget
+        ? 'Hover or ←/→ to aim · Click or Enter to confirm · Esc to cancel'
+        : latestLog,
+    );
+
     this.renderTargetLayer();
 
     // Victory / Defeat overlay

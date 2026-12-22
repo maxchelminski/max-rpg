@@ -21,19 +21,63 @@ import { StageRenderer } from './render/stage';
 import { BattleHudController } from './ui/battleHud';
 import { renderCampScreen } from './ui/campScreen';
 import { renderDialogueScreen, type DialogueHandle } from './ui/dialogueScreen';
-import { clearChildren, el } from './ui/dom';
+import { clearChildren, el, statusLabel } from './ui/dom';
 import { renderMapScreen } from './ui/mapScreen';
-import type {
-  ArenaTheme,
-  BattleAction,
-  BattleState,
-  CharacterId,
-  ItemId,
-  SaveState,
-  ScreenState,
-  StoryScene,
-  WorldNode,
+import {
+  assertNever,
+  type ArenaTheme,
+  type BattleAction,
+  type BattleEvent,
+  type BattleState,
+  type CharacterId,
+  type Combatant,
+  type ItemId,
+  type SaveState,
+  type ScreenState,
+  type StoryScene,
+  type UnitId,
+  type WorldNode,
 } from './types/game';
+
+function findUnitName(state: BattleState, id: UnitId): string {
+  const unit =
+    state.activeParty.find((u) => u.id === id) ??
+    state.bench.find((u) => u.id === id) ??
+    state.enemies.find((u) => u.id === id);
+  return unit?.name ?? id;
+}
+
+function updateUnitInState(
+  state: BattleState,
+  id: UnitId,
+  updater: (unit: Combatant) => Combatant,
+): BattleState {
+  const mapList = (list: readonly Combatant[]): readonly Combatant[] =>
+    list.map((u) => (u.id === id ? updater(u) : u));
+  return {
+    ...state,
+    activeParty: mapList(state.activeParty),
+    bench: mapList(state.bench),
+    enemies: mapList(state.enemies),
+  };
+}
+
+function swapUnitsInState(
+  state: BattleState,
+  outId: UnitId,
+  inId: CharacterId,
+): BattleState {
+  const outIdx = state.activeParty.findIndex((u) => u.id === outId);
+  const inIdx = state.bench.findIndex((u) => u.id === inId);
+  const outUnit = state.activeParty[outIdx];
+  const inUnit = state.bench[inIdx];
+  if (outIdx === -1 || inIdx === -1 || !outUnit || !inUnit) {
+    return state;
+  }
+  const activeParty = state.activeParty.map((u, idx) => (idx === outIdx ? inUnit : u));
+  const bench = state.bench.map((u, idx) => (idx === inIdx ? outUnit : u));
+  return { ...state, activeParty, bench };
+}
 
 class GameApp {
   private readonly uiRoot: HTMLElement;
@@ -205,21 +249,102 @@ class GameApp {
     const result = resolveRound(state, actions);
     let nextState = result.state;
 
-    // Trigger hit/weak/heal/ko SFX from resolved events
-    for (const ev of result.events) {
-      if (ev.kind === 'damage') {
-        this.audio.playSfx(ev.effective === 'weak' ? 'weak' : 'hit');
-      } else if (ev.kind === 'heal') {
-        this.audio.playSfx('heal');
-      } else if (ev.kind === 'status_add') {
-        this.audio.playSfx('buff');
-      } else if (ev.kind === 'ko') {
-        this.audio.playSfx('ko');
-      }
-    }
+    let displayState: BattleState = state;
+    this.battleHud?.updateDisplayState(displayState);
 
-    this.battleHud?.spawnPopups(result.events);
-    await this.stage.playEvents(result.events, nextState);
+    await this.stage.playEvents(result.events, nextState, (ev: BattleEvent) => {
+      switch (ev.kind) {
+        case 'cast': {
+          const actorName = findUnitName(displayState, ev.actorId);
+          this.battleHud?.setBanner(`${actorName} used ${ev.moveName}!`);
+          this.audio.playSfx('select');
+          break;
+        }
+        case 'damage': {
+          this.audio.playSfx(ev.effective === 'weak' ? 'weak' : 'hit');
+          this.battleHud?.spawnEventPopup(ev);
+          displayState = updateUnitInState(displayState, ev.targetId, (unit) => ({
+            ...unit,
+            hp: Math.max(0, unit.hp - ev.amount),
+          }));
+          this.battleHud?.updateDisplayState(displayState);
+          if (ev.effective === 'weak') {
+            this.battleHud?.setBanner("It's super effective!");
+          } else if (ev.effective === 'resist') {
+            this.battleHud?.setBanner('Not very effective...');
+          }
+          break;
+        }
+        case 'heal': {
+          this.audio.playSfx('heal');
+          this.battleHud?.spawnEventPopup(ev);
+          displayState = updateUnitInState(displayState, ev.targetId, (unit) => {
+            if (ev.resource === 'hp') {
+              const nextHp = Math.min(unit.stats.maxHp, unit.hp + ev.amount);
+              return { ...unit, hp: nextHp, alive: unit.alive || nextHp > 0 };
+            }
+            return { ...unit, mp: Math.min(unit.stats.maxMp, unit.mp + ev.amount) };
+          });
+          this.battleHud?.updateDisplayState(displayState);
+          break;
+        }
+        case 'status_add': {
+          this.audio.playSfx('buff');
+          const targetName = findUnitName(displayState, ev.targetId);
+          displayState = updateUnitInState(displayState, ev.targetId, (unit) => {
+            if (unit.statuses.some((s) => s.kind === ev.status)) {
+              return unit;
+            }
+            return {
+              ...unit,
+              statuses: [...unit.statuses, { kind: ev.status, turns: 1 }],
+            };
+          });
+          this.battleHud?.setBanner(`${targetName} gained ${statusLabel(ev.status)}!`);
+          this.battleHud?.updateDisplayState(displayState);
+          break;
+        }
+        case 'status_remove': {
+          displayState = updateUnitInState(displayState, ev.targetId, (unit) => ({
+            ...unit,
+            statuses: unit.statuses.filter((s) => s.kind !== ev.status),
+          }));
+          this.battleHud?.updateDisplayState(displayState);
+          break;
+        }
+        case 'ko': {
+          this.audio.playSfx('ko');
+          const unitName = findUnitName(displayState, ev.unitId);
+          displayState = updateUnitInState(displayState, ev.unitId, (unit) => ({
+            ...unit,
+            alive: false,
+            hp: 0,
+          }));
+          this.battleHud?.setBanner(`${unitName} was knocked out!`);
+          this.battleHud?.updateDisplayState(displayState);
+          break;
+        }
+        case 'swap': {
+          const inName = findUnitName(displayState, ev.inId);
+          displayState = swapUnitsInState(displayState, ev.outId, ev.inId);
+          this.battleHud?.setBanner(`Swapped in ${inName}!`);
+          this.battleHud?.updateDisplayState(displayState);
+          break;
+        }
+        case 'phase_shift': {
+          this.audio.playSfx('weak');
+          this.battleHud?.spawnEventPopup(ev);
+          this.battleHud?.setBanner(ev.title);
+          break;
+        }
+        case 'log': {
+          this.battleHud?.setBanner(ev.text);
+          break;
+        }
+        default:
+          assertNever(ev);
+      }
+    });
     this.stage.syncBattle(nextState);
 
     if (nextState.phase.kind === 'victory') {

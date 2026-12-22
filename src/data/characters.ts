@@ -42,8 +42,8 @@ export const PORTRAIT_PATHS: Readonly<Record<CharacterId, string>> = {
   ethan_major: '/portraits/ethan_major_sprite.png',
   ethan_maione: '/portraits/ethan_maione_sprite.png',
   steven: '/portraits/steven_sprite.png',
-  ayako: '/portraits/ayako.jpg',
-  max: '/portraits/max.png',
+  ayako: '/portraits/ayako_sprite.png',
+  max: '/portraits/max_sprite.png',
 };
 
 export const PLAYABLE_IDS: readonly PlayableId[] = [
@@ -80,7 +80,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'damage', power: 32 },
           { kind: 'mp_restore', amount: 6 },
         ],
-        vfx: 'slash',
+        vfx: 'tea_sip',
       },
       {
         id: 'zach_written_contract',
@@ -93,7 +93,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'status', status: 'charged', turns: 2, chance: 1 },
           { kind: 'status', status: 'guard', turns: 1, chance: 1 },
         ],
-        vfx: 'aura',
+        vfx: 'contract_seal',
       },
       {
         id: 'zach_boosted_blitz',
@@ -101,9 +101,9 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
         element: 'brainrot',
         target: 'enemy',
         mpCost: 16,
-        description: '2-hit flurry; bonus vs. Audit.',
+        description: '2-hit flurry; bonus vs. Judgment.',
         effects: [{ kind: 'damage', power: 28, hits: 2, bonusVs: 'audit' }],
-        vfx: 'burst',
+        vfx: 'coin_blitz',
       },
       {
         id: 'zach_summoner_gambit',
@@ -142,7 +142,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'damage', power: 34 },
           { kind: 'status', status: 'def_down', turns: 2, chance: 0.35 },
         ],
-        vfx: 'slash',
+        vfx: 'invoice_beam',
       },
       {
         id: 'ben_leather_seats',
@@ -168,7 +168,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'dispel' },
           { kind: 'damage', power: 64 },
         ],
-        vfx: 'bolt',
+        vfx: 'invoice_beam',
       },
       {
         id: 'ben_hobbes_verdict',
@@ -207,7 +207,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'damage', power: 30 },
           { kind: 'status', status: 'poison', turns: 3, chance: 0.4 },
         ],
-        vfx: 'bolt',
+        vfx: 'terminal_hack',
       },
       {
         id: 'tom_meta_audit',
@@ -244,7 +244,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
         mpCost: 28,
         description: 'Huge beam; hits hardest on marked foes.',
         effects: [{ kind: 'damage', power: 82 }],
-        vfx: 'vacuum',
+        vfx: 'terminal_hack',
       },
     ],
   },
@@ -329,7 +329,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
         mpCost: 0,
         description: 'Fast 2-hit cat claw combo.',
         effects: [{ kind: 'damage', power: 16, hits: 2 }],
-        vfx: 'slash',
+        vfx: 'cat_claws',
       },
       {
         id: 'izzy_3am_drift',
@@ -363,9 +363,9 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
         element: 'brainrot',
         target: 'enemy',
         mpCost: 24,
-        description: '3-hit flurry; bonus vs. Audit.',
+        description: '3-hit flurry; bonus vs. Judgment.',
         effects: [{ kind: 'damage', power: 25, hits: 3, bonusVs: 'audit' }],
-        vfx: 'burst',
+        vfx: 'bubbles',
       },
     ],
   },
@@ -467,7 +467,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
         mpCost: 16,
         description: 'High-roll 2-hit jackpot burst.',
         effects: [{ kind: 'damage', power: 32, hits: 2 }],
-        vfx: 'burst',
+        vfx: 'coin_blitz',
       },
       {
         id: 'alex_defib_shock',
@@ -480,7 +480,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'damage', power: 68 },
           { kind: 'status', status: 'stun', turns: 1, chance: 0.45 },
         ],
-        vfx: 'bolt',
+        vfx: 'defib_shock',
       },
     ],
   },
@@ -506,7 +506,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'damage', power: 9, hits: 4 },
           { kind: 'mp_restore', amount: 8 },
         ],
-        vfx: 'slash',
+        vfx: 'chat_barrage',
       },
       {
         id: 'kent_gif_mimic',
@@ -520,7 +520,7 @@ export const PLAYABLE_CHARACTERS: Readonly<Record<PlayableId, PlayableTemplate>>
           { kind: 'status', status: 'def_down', turns: 2, chance: 1 },
           { kind: 'status', status: 'atk_up', turns: 2, chance: 1 },
         ],
-        vfx: 'debuff',
+        vfx: 'chat_barrage',
       },
       {
         id: 'kent_ghost_step',

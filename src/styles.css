@@ -342,6 +342,7 @@ body,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
 }
 
@@ -455,6 +456,8 @@ body,
   width: 26px;
   height: 26px;
   object-fit: cover;
+  object-position: center top;
+  background: #0b1022;
   border: 1px solid #090d1c;
 }
 
@@ -694,6 +697,8 @@ body,
   width: 48px;
   height: 48px;
   object-fit: cover;
+  object-position: center top;
+  background: #0b1022;
   border: 2px solid var(--gold-dim);
 }
 
@@ -1050,6 +1055,7 @@ body,
   width: 54px;
   height: 54px;
   object-fit: cover;
+  object-position: center top;
   border: 2px solid var(--gold-dim);
   background: #0b1022;
   flex-shrink: 0;
@@ -1246,6 +1252,8 @@ body,
   width: 38px;
   height: 38px;
   object-fit: cover;
+  object-position: center top;
+  background: #0b1022;
   border: 2px solid var(--gold-dim);
 }
 

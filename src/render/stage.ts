@@ -710,7 +710,41 @@ function getEnemySlotPosition(index: number, total: number): THREE.Vector3 {
 }
 
 function isCasterOriginVfx(vfx: MoveDef['vfx']): boolean {
-  return vfx === 'aura' || vfx === 'november_rain';
+  switch (vfx) {
+    case 'aura':
+    case 'november_rain':
+    case 'tea_sip':
+      return true;
+    case 'slash':
+    case 'vacuum':
+    case 'bolt':
+    case 'heal':
+    case 'debuff':
+    case 'burst':
+    case 'prius_charge':
+    case 'forklift':
+    case 'crispr':
+    case 'boof':
+    case 'bar_fail':
+    case 'sat_beam':
+    case 'jumpscare':
+    case 'gaster_beam':
+    case 'h100_overdrive':
+    case 'empathy':
+    case 'contract_seal':
+    case 'coin_blitz':
+    case 'invoice_beam':
+    case 'terminal_hack':
+    case 'cat_claws':
+    case 'bubbles':
+    case 'defib_shock':
+    case 'chat_barrage':
+    case 'spin_dash':
+    case 'magelight':
+      return false;
+    default:
+      return assertNever(vfx);
+  }
 }
 
 function isSignatureVfx(vfx: MoveDef['vfx']): boolean {
@@ -726,6 +760,17 @@ function isSignatureVfx(vfx: MoveDef['vfx']): boolean {
     case 'november_rain':
     case 'h100_overdrive':
     case 'empathy':
+    case 'tea_sip':
+    case 'contract_seal':
+    case 'coin_blitz':
+    case 'invoice_beam':
+    case 'terminal_hack':
+    case 'cat_claws':
+    case 'bubbles':
+    case 'defib_shock':
+    case 'chat_barrage':
+    case 'spin_dash':
+    case 'magelight':
       return true;
     case 'slash':
     case 'vacuum':
@@ -734,6 +779,82 @@ function isSignatureVfx(vfx: MoveDef['vfx']): boolean {
     case 'heal':
     case 'debuff':
     case 'burst':
+      return false;
+    default:
+      return assertNever(vfx);
+  }
+}
+
+function isPhysicalLungeVfx(vfx: MoveDef['vfx']): boolean {
+  switch (vfx) {
+    case 'slash':
+    case 'burst':
+    case 'prius_charge':
+    case 'jumpscare':
+    case 'cat_claws':
+    case 'defib_shock':
+    case 'spin_dash':
+      return true;
+    case 'vacuum':
+    case 'aura':
+    case 'bolt':
+    case 'heal':
+    case 'debuff':
+    case 'forklift':
+    case 'crispr':
+    case 'boof':
+    case 'bar_fail':
+    case 'sat_beam':
+    case 'gaster_beam':
+    case 'november_rain':
+    case 'h100_overdrive':
+    case 'empathy':
+    case 'tea_sip':
+    case 'contract_seal':
+    case 'coin_blitz':
+    case 'invoice_beam':
+    case 'terminal_hack':
+    case 'bubbles':
+    case 'chat_barrage':
+    case 'magelight':
+      return false;
+    default:
+      return assertNever(vfx);
+  }
+}
+
+function isMultiHitCapableVfx(vfx: MoveDef['vfx']): boolean {
+  switch (vfx) {
+    case 'bar_fail':
+    case 'coin_blitz':
+    case 'cat_claws':
+    case 'bubbles':
+    case 'chat_barrage':
+      return true;
+    case 'slash':
+    case 'vacuum':
+    case 'aura':
+    case 'bolt':
+    case 'heal':
+    case 'debuff':
+    case 'burst':
+    case 'prius_charge':
+    case 'forklift':
+    case 'crispr':
+    case 'boof':
+    case 'sat_beam':
+    case 'jumpscare':
+    case 'gaster_beam':
+    case 'november_rain':
+    case 'h100_overdrive':
+    case 'empathy':
+    case 'tea_sip':
+    case 'contract_seal':
+    case 'invoice_beam':
+    case 'terminal_hack':
+    case 'defib_shock':
+    case 'spin_dash':
+    case 'magelight':
       return false;
     default:
       return assertNever(vfx);
@@ -933,6 +1054,7 @@ export class StageRenderer {
   public async playEvents(
     events: readonly BattleEvent[],
     stateAfter: BattleState,
+    onEvent?: (ev: BattleEvent) => void,
   ): Promise<void> {
     let currentCast: {
       actorId: UnitId;
@@ -940,37 +1062,68 @@ export class StageRenderer {
       element: ElementType;
       hits: number;
       spawnedCount: number;
+      damagedTargets: Set<UnitId>;
+      damagePhaseClosed: boolean;
     } | null = null;
+    let needsMoveGap = false;
 
     for (let i = 0; i < events.length; i += 1) {
-      if (this.disposed) return;
+      if (this.isDisposed()) return;
       const ev = events[i];
       if (ev === undefined) continue;
+      const prevEv = i > 0 ? events[i - 1] : undefined;
 
       switch (ev.kind) {
-        case 'log':
+        case 'log': {
+          // Skip redundant engine text-log echoes immediately after cast or identical KO banner
+          if (prevEv?.kind === 'cast') {
+            break;
+          }
+          if (prevEv?.kind === 'ko' && ev.text.endsWith('was knocked out!')) {
+            break;
+          }
+          if (!ev.text.endsWith('buffs were dispelled!')) {
+            currentCast = null;
+          }
+          onEvent?.(ev);
+          await this.waitMs(450);
           break;
+        }
 
         case 'cast': {
+          if (needsMoveGap) {
+            this.actionFocusBias.set(0, 0, 0);
+            await this.waitMs(350);
+            if (this.isDisposed()) return;
+          }
+          needsMoveGap = true;
+
           currentCast = {
             actorId: ev.actorId,
             vfx: ev.vfx,
             element: ev.element,
             hits: 0,
             spawnedCount: 0,
+            damagedTargets: new Set<UnitId>(),
+            damagePhaseClosed: false,
           };
+
           const actorRig = this.units.get(ev.actorId);
           const upcomingTargetId = this.peekUpcomingTarget(events, i + 1);
           const targetRig =
             upcomingTargetId !== null ? this.units.get(upcomingTargetId) : undefined;
 
+          // Announce move immediately ("X used Move Name!") and hold 520ms so player reads it cleanly
+          onEvent?.(ev);
           if (actorRig !== undefined) {
-            this.nudgeCameraTowards(actorRig.root.position, 0.22);
+            this.nudgeCameraTowards(actorRig.root.position, 0.28);
+          }
+          await this.waitMs(520);
+          if (this.isDisposed()) return;
+
+          if (actorRig !== undefined) {
             const isPhysicalLunge =
-              (ev.vfx === 'slash' ||
-                ev.vfx === 'burst' ||
-                ev.vfx === 'prius_charge' ||
-                ev.vfx === 'jumpscare') &&
+              isPhysicalLungeVfx(ev.vfx) &&
               targetRig !== undefined &&
               upcomingTargetId !== ev.actorId;
 
@@ -991,30 +1144,45 @@ export class StageRenderer {
                 actorPos: actorRig.root.position,
               });
               currentCast.spawnedCount += 1;
-              await this.waitMs(upcomingTargetId === null ? 420 : 320);
+              await this.waitMs(650);
             } else {
-              await this.waitMs(200);
+              await this.waitMs(260);
             }
+          } else {
+            await this.waitMs(260);
           }
           break;
         }
 
         case 'damage': {
+          // Guard against end-of-round poison ticks re-using a finished move's VFX
+          if (
+            currentCast !== null &&
+            (currentCast.damagePhaseClosed ||
+              ev.targetId === currentCast.actorId ||
+              (!isMultiHitCapableVfx(currentCast.vfx) &&
+                currentCast.damagedTargets.has(ev.targetId)))
+          ) {
+            currentCast = null;
+          }
+
           const targetRig = this.units.get(ev.targetId);
+          const vfxKind: MoveDef['vfx'] = currentCast !== null ? currentCast.vfx : 'debuff';
+          const element = currentCast?.element;
+          const actorRig =
+            currentCast !== null ? this.units.get(currentCast.actorId) : undefined;
+          if (currentCast !== null) {
+            currentCast.hits += 1;
+            currentCast.damagedTargets.add(ev.targetId);
+          }
+
+          const bigHit = ev.effective === 'weak' || ev.charged;
           if (targetRig !== undefined) {
-            const vfxKind: MoveDef['vfx'] = currentCast !== null ? currentCast.vfx : 'burst';
-            const element = currentCast?.element;
-            const actorRig =
-              currentCast !== null ? this.units.get(currentCast.actorId) : undefined;
-            if (currentCast !== null) {
-              currentCast.hits += 1;
-            }
             const center = new THREE.Vector3(
               targetRig.root.position.x,
               targetRig.centerHeight,
               targetRig.root.position.z,
             );
-            const bigHit = ev.effective === 'weak' || ev.charged;
             if (!isCasterOriginVfx(vfxKind)) {
               this.vfx.spawn(vfxKind, center, {
                 element,
@@ -1024,6 +1192,12 @@ export class StageRenderer {
               if (currentCast !== null) {
                 currentCast.spawnedCount += 1;
               }
+            } else {
+              this.vfx.spawn('slash', center, {
+                element,
+                scale: bigHit ? 1.12 : 0.92,
+                actorPos: actorRig?.root.position,
+              });
             }
             if (vfxKind !== 'burst') {
               this.vfx.spawn('burst', center, {
@@ -1033,26 +1207,27 @@ export class StageRenderer {
             }
 
             targetRig.triggerAction('hurt');
-            this.nudgeCameraTowards(targetRig.root.position, 0.28);
+            this.nudgeCameraTowards(targetRig.root.position, 0.3);
             this.vfx.triggerHitStop(bigHit ? 0.065 : 0.032);
             this.vfx.triggerScreenShake(bigHit ? 0.28 : 0.14, bigHit ? 0.34 : 0.22);
-
-            const isFirstSig =
-              isSignatureVfx(vfxKind) && currentCast !== null && currentCast.hits === 1;
-            const hitDelay =
-              currentCast !== null && currentCast.hits > 1
-                ? 220
-                : isFirstSig
-                  ? 440
-                  : 340;
-            await this.waitMs(hitDelay);
           }
+
+          onEvent?.(ev);
+          needsMoveGap = true;
+          const hitDelay = currentCast !== null && currentCast.hits > 1 ? 300 : 650;
+          await this.waitMs(hitDelay);
           break;
         }
 
         case 'heal': {
+          if (currentCast !== null) {
+            currentCast.damagePhaseClosed = true;
+          }
           const targetRig = this.units.get(ev.targetId);
           if (targetRig !== undefined) {
+            if (ev.resource === 'hp' && ev.amount > 0) {
+              targetRig.setAlive(true);
+            }
             const origin = new THREE.Vector3(
               targetRig.root.position.x,
               targetRig.centerHeight,
@@ -1061,29 +1236,31 @@ export class StageRenderer {
             if (currentCast !== null && currentCast.vfx === 'empathy') {
               this.vfx.spawn('empathy', origin, { element: currentCast.element });
               currentCast.spawnedCount += 1;
-              this.nudgeCameraTowards(targetRig.root.position, 0.18);
-              await this.waitMs(390);
+            } else if (
+              currentCast !== null &&
+              currentCast.spawnedCount === 0 &&
+              isSignatureVfx(currentCast.vfx) &&
+              !isCasterOriginVfx(currentCast.vfx)
+            ) {
+              this.vfx.spawn(currentCast.vfx, origin, { element: currentCast.element });
+              currentCast.spawnedCount += 1;
             } else {
-              if (
-                currentCast !== null &&
-                currentCast.spawnedCount === 0 &&
-                isSignatureVfx(currentCast.vfx)
-              ) {
-                this.vfx.spawn(currentCast.vfx, origin, { element: currentCast.element });
-                currentCast.spawnedCount += 1;
-              } else {
-                this.vfx.spawn('heal', origin, {
-                  tintHex: ev.resource === 'mp' ? 0x38bdf8 : 0x34d399,
-                });
-              }
-              this.nudgeCameraTowards(targetRig.root.position, 0.15);
-              await this.waitMs(310);
+              this.vfx.spawn('heal', origin, {
+                tintHex: ev.resource === 'mp' ? 0x38bdf8 : 0x34d399,
+              });
             }
+            this.nudgeCameraTowards(targetRig.root.position, 0.18);
           }
+          onEvent?.(ev);
+          needsMoveGap = true;
+          await this.waitMs(580);
           break;
         }
 
         case 'status_add': {
+          if (currentCast !== null) {
+            currentCast.damagePhaseClosed = true;
+          }
           const targetRig = this.units.get(ev.targetId);
           if (targetRig !== undefined) {
             const list = this.unitStatuses.get(ev.targetId) ?? [];
@@ -1113,51 +1290,59 @@ export class StageRenderer {
                 actorPos: actorRig?.root.position,
               });
               currentCast.spawnedCount += 1;
-              await this.waitMs(360);
+            } else if (isBuff) {
+              const tintHex =
+                ev.status === 'charged'
+                  ? 0xc084fc
+                  : ev.status === 'atk_up'
+                    ? 0xfbbf24
+                    : 0x22d3ee;
+              this.vfx.spawn('aura', origin, { tintHex, scale: 0.85 });
             } else {
-              if (isBuff) {
-                if (currentCast === null || !isCasterOriginVfx(currentCast.vfx)) {
-                  const tintHex =
-                    ev.status === 'charged'
-                      ? 0xc084fc
-                      : ev.status === 'atk_up'
-                        ? 0xfbbf24
-                        : 0x22d3ee;
-                  this.vfx.spawn('aura', origin, { tintHex, scale: 0.92 });
-                }
-              } else {
-                this.vfx.spawn('debuff', origin);
-              }
-              await this.waitMs(220);
+              this.vfx.spawn('debuff', origin);
             }
+            this.nudgeCameraTowards(targetRig.root.position, 0.16);
           }
+          onEvent?.(ev);
+          needsMoveGap = true;
+          await this.waitMs(560);
           break;
         }
 
         case 'status_remove': {
+          if (currentCast !== null && currentCast.hits > 0) {
+            currentCast.damagePhaseClosed = true;
+          }
           const targetRig = this.units.get(ev.targetId);
           if (targetRig !== undefined) {
             const list = this.unitStatuses.get(ev.targetId) ?? [];
             const filtered = list.filter((s) => s.kind !== ev.status);
             this.unitStatuses.set(ev.targetId, filtered);
             targetRig.setStatuses(filtered);
-            await this.waitMs(70);
           }
+          onEvent?.(ev);
+          await this.waitMs(560);
           break;
         }
 
         case 'swap': {
+          currentCast = null;
+          needsMoveGap = true;
+          onEvent?.(ev);
           const outRig = this.units.get(ev.outId);
           const slotPos =
             outRig !== undefined
               ? outRig.root.position.clone()
               : getPartySlotPosition(0, stateAfter.activeParty.length);
+          this.nudgeCameraTowards(slotPos, 0.2);
           this.vfx.spawn(
             'vacuum',
             new THREE.Vector3(slotPos.x, 1.1, slotPos.z),
             { scale: 0.85 },
           );
-          await this.waitMs(180);
+          await this.waitMs(220);
+          if (this.isDisposed()) return;
+
           const incoming = stateAfter.activeParty.find((c) => c.id === ev.inId);
           if (incoming !== undefined) {
             if (outRig !== undefined) {
@@ -1172,7 +1357,7 @@ export class StageRenderer {
               { tintHex: 0x38bdf8, scale: 0.85 },
             );
           }
-          await this.waitMs(210);
+          await this.waitMs(380);
           break;
         }
 
@@ -1184,15 +1369,19 @@ export class StageRenderer {
               unitRig.centerHeight,
               unitRig.root.position.z,
             );
-            this.vfx.spawn('burst', center, { scale: 1.3 });
-            this.vfx.triggerScreenShake(0.24, 0.32);
+            this.nudgeCameraTowards(unitRig.root.position, 0.26);
+            this.vfx.spawn('burst', center, { scale: 1.35 });
+            this.vfx.triggerScreenShake(0.26, 0.34);
             unitRig.triggerAction('ko');
-            await this.waitMs(390);
           }
+          onEvent?.(ev);
+          await this.waitMs(720);
           break;
         }
 
         case 'phase_shift': {
+          currentCast = null;
+          needsMoveGap = true;
           const unitRig = this.units.get(ev.unitId);
           if (unitRig !== undefined) {
             unitRig.setPhase(2);
@@ -1202,12 +1391,14 @@ export class StageRenderer {
               unitRig.centerHeight,
               unitRig.root.position.z,
             );
-            this.nudgeCameraTowards(unitRig.root.position, 0.42);
-            this.vfx.spawn('november_rain', center, { tintHex: 0xf43f5e, scale: 1.28 });
-            this.vfx.spawn('bolt', center, { element: 'entropy', scale: 1.25 });
-            this.vfx.triggerScreenShake(0.35, 0.48);
-            await this.waitMs(520);
+            this.nudgeCameraTowards(unitRig.root.position, 0.52);
+            this.vfx.spawn('november_rain', center, { tintHex: 0xf43f5e, scale: 1.35 });
+            this.vfx.spawn('bolt', center, { element: 'entropy', scale: 1.3 });
+            this.vfx.spawn('burst', center, { element: 'entropy', scale: 1.45 });
+            this.vfx.triggerScreenShake(0.4, 0.56);
           }
+          onEvent?.(ev);
+          await this.waitMs(1350);
           break;
         }
 
@@ -1217,7 +1408,7 @@ export class StageRenderer {
     }
 
     this.actionFocusBias.set(0, 0, 0);
-    if (!this.disposed) {
+    if (!this.isDisposed()) {
       this.syncBattle(stateAfter);
     }
   }
@@ -1284,6 +1475,10 @@ export class StageRenderer {
 
     this.vfx.dispose();
     this.renderer.dispose();
+  }
+
+  private isDisposed(): boolean {
+    return this.disposed;
   }
 
   private shouldRunLoop(): boolean {
@@ -1371,7 +1566,7 @@ export class StageRenderer {
     for (let i = startIdx; i < events.length; i += 1) {
       const e = events[i];
       if (e === undefined) continue;
-      if (e.kind === 'cast') return null;
+      if (e.kind === 'cast' || e.kind === 'swap' || e.kind === 'phase_shift') return null;
       if (e.kind === 'damage' || e.kind === 'heal' || e.kind === 'status_add') {
         return e.targetId;
       }

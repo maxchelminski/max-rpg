@@ -136,8 +136,88 @@ const STARBURST_FRAG = /* glsl */ `
   }
 `;
 
+// Sweeping diagonal feline claw arc shader (pale-gold core + spectral magenta edge)
+const CLAW_ARC_FRAG = /* glsl */ `
+  uniform float uProgress;
+  uniform vec3 uColorCore;
+  uniform vec3 uColorEdge;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float s = (p.x - p.y) * 0.7071;
+    float t = (p.x + p.y) * 0.7071;
+    float curve = t - 0.22 * (1.0 - s * s);
+
+    float sweepHead = mix(-1.18, 1.28, clamp(uProgress * 1.45, 0.0, 1.0));
+    float sweepTail = mix(-1.48, 0.62, clamp((uProgress - 0.16) * 1.32, 0.0, 1.0));
+
+    float alongMask = smoothstep(sweepTail, sweepTail + 0.34, s) *
+                      (1.0 - smoothstep(sweepHead - 0.12, sweepHead + 0.05, s));
+    float taper = max(0.001, (1.0 - pow(min(1.0, abs(s) * 0.84), 2.1)) * 0.14);
+    float across = abs(curve) / taper;
+
+    float outerGlow = 1.0 - smoothstep(0.22, 1.0, across);
+    float hotCore = 1.0 - smoothstep(0.0, 0.44, across);
+    float fade = 1.0 - smoothstep(0.6, 1.0, uProgress);
+
+    vec3 col = mix(uColorEdge, uColorCore, hotCore);
+    col += vec3(0.45, 0.4, 0.3) * pow(hotCore, 2.0);
+    float alpha = outerGlow * alongMask * fade;
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Thin-film iridescent glossy soap bubble vertex & fragment shaders
+const IRIDESCENT_BUBBLE_VERT = /* glsl */ `
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const IRIDESCENT_BUBBLE_FRAG = /* glsl */ `
+  uniform float uProgress;
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uHueShift;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+
+  void main() {
+    vec3 n = normalize(vNormalView);
+    vec3 v = normalize(vViewDir);
+    float ndv = abs(dot(n, v));
+    float fresnel = pow(1.0 - ndv, 2.05);
+
+    float phase = ndv * 7.5 - uTime * 3.8 + uHueShift + uProgress * 3.0;
+    vec3 irid = 0.6 + 0.4 * cos(phase + vec3(0.0, 2.094, 4.188));
+    vec3 baseTint = mix(vec3(0.48, 0.9, 1.0), irid, 0.85);
+
+    vec3 lightDir = normalize(vec3(-0.45, 0.74, 0.52));
+    vec3 halfVec = normalize(lightDir + v);
+    float spec = pow(max(0.0, dot(n, halfVec)), 36.0);
+    float spec2 = pow(max(0.0, dot(n, normalize(vec3(0.5, -0.4, 0.75) + v))), 24.0) * 0.45;
+
+    vec3 col = baseTint * (0.46 + fresnel * 1.18) + vec3(1.0) * (spec * 1.3 + spec2);
+    float alpha = clamp((0.16 + fresnel * 0.82 + spec * 0.88) * uOpacity, 0.0, 1.0);
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 let cachedSoftMoteTexture: THREE.CanvasTexture | null = null;
 let cachedFailStampTexture: THREE.CanvasTexture | null = null;
+let cachedContractRuneTexture: THREE.CanvasTexture | null = null;
+let cachedWaxSealTexture: THREE.CanvasTexture | null = null;
+let cachedInvoiceRibbonTexture: THREE.CanvasTexture | null = null;
+let cachedMatrixGlyphTexture: THREE.CanvasTexture | null = null;
+let cachedPingShardTexture: THREE.CanvasTexture | null = null;
 
 function getSoftMoteTexture(): THREE.CanvasTexture {
   if (cachedSoftMoteTexture !== null) {
@@ -185,6 +265,213 @@ function getFailStampTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   cachedFailStampTexture = tex;
+  return tex;
+}
+
+function getContractRuneTexture(): THREE.CanvasTexture {
+  if (cachedContractRuneTexture !== null) {
+    return cachedContractRuneTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.clearRect(0, 0, 256, 256);
+    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 122);
+    grad.addColorStop(0, 'rgba(255, 248, 220, 0.95)');
+    grad.addColorStop(0.72, 'rgba(253, 230, 138, 0.85)');
+    grad.addColorStop(0.95, 'rgba(217, 119, 6, 0.65)');
+    grad.addColorStop(1, 'rgba(217, 119, 6, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(128, 128, 122, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 4;
+    for (const rad of [112, 92, 54]) {
+      ctx.beginPath();
+      ctx.arc(128, 128, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Inscribed golden-brown legal clause lines & octagram runes
+    ctx.strokeStyle = 'rgba(146, 64, 14, 0.72)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i += 1) {
+      const a0 = (i / 8) * Math.PI * 2;
+      const a1 = ((i + 3) / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(128 + Math.cos(a0) * 92, 128 + Math.sin(a0) * 92);
+      ctx.lineTo(128 + Math.cos(a1) * 92, 128 + Math.sin(a1) * 92);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(120, 53, 15, 0.65)';
+    for (let y = 76; y <= 176; y += 14) {
+      ctx.fillRect(68, y, 120, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedContractRuneTexture = tex;
+  return tex;
+}
+
+function getWaxSealTexture(): THREE.CanvasTexture {
+  if (cachedWaxSealTexture !== null) {
+    return cachedWaxSealTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.clearRect(0, 0, 256, 256);
+    // Scalloped crimson royal wax outer rim
+    ctx.fillStyle = '#be123c';
+    ctx.beginPath();
+    const lobes = 18;
+    for (let i = 0; i <= 120; i += 1) {
+      const a = (i / 120) * Math.PI * 2;
+      const r = 104 + Math.sin(a * lobes) * 8;
+      const x = 128 + Math.cos(a) * r;
+      const y = 128 + Math.sin(a) * r;
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(128, 128, 78, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 58px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SEALED', 128, 130);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedWaxSealTexture = tex;
+  return tex;
+}
+
+function getInvoiceRibbonTexture(): THREE.CanvasTexture {
+  if (cachedInvoiceRibbonTexture !== null) {
+    return cachedInvoiceRibbonTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.fillStyle = '#fffbeb';
+    ctx.fillRect(0, 0, 256, 512);
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(14, 14, 228, 42);
+    ctx.fillStyle = '#78350f';
+    ctx.font = '900 26px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('INVOICE $1419', 128, 36);
+
+    for (let y = 74; y < 410; y += 22) {
+      const w = 88 + ((y * 17) % 62);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(20, y, w, 7);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(186, y, 48, 7);
+    }
+
+    // Barcode footer
+    ctx.fillStyle = '#451a03';
+    for (let x = 22; x < 234; x += 6) {
+      const bw = (x * 5) % 4 === 0 ? 4 : 2;
+      ctx.fillRect(x, 432, bw, 58);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedInvoiceRibbonTexture = tex;
+  return tex;
+}
+
+function getMatrixGlyphTexture(): THREE.CanvasTexture {
+  if (cachedMatrixGlyphTexture !== null) {
+    return cachedMatrixGlyphTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.font = '700 20px monospace';
+    ctx.textAlign = 'center';
+    const glyphs = ['0', '1', 'rm', '-rf', '0x', 'F', '#', '>'];
+    for (let col = 0; col < 8; col += 1) {
+      for (let row = 0; row < 10; row += 1) {
+        const g = glyphs[(col * 7 + row * 3) % glyphs.length] ?? '1';
+        ctx.fillStyle = row % 4 === 0 ? '#ecfdf5' : '#10b981';
+        ctx.fillText(g, 16 + col * 32, 22 + row * 25);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedMatrixGlyphTexture = tex;
+  return tex;
+}
+
+function getPingShardTexture(): THREE.CanvasTexture {
+  if (cachedPingShardTexture !== null) {
+    return cachedPingShardTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    ctx.fillStyle = '#1f1224';
+    ctx.fillRect(6, 10, 244, 108);
+    ctx.strokeStyle = '#ff2e4c';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 10, 244, 108);
+
+    // Bright crimson @ping badge
+    ctx.fillStyle = '#ff1e42';
+    ctx.beginPath();
+    ctx.arc(46, 64, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('@', 46, 65);
+
+    // Glowing white & crimson chat lines
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(84, 38, 142, 14);
+    ctx.fillStyle = '#fda4af';
+    ctx.fillRect(84, 64, 112, 11);
+    ctx.fillRect(84, 84, 150, 9);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedPingShardTexture = tex;
   return tex;
 }
 
@@ -323,6 +610,39 @@ export class VfxSystem {
         break;
       case 'empathy':
         this.spawnEmpathy(origin, options);
+        break;
+      case 'tea_sip':
+        this.spawnTeaSip(origin, options);
+        break;
+      case 'contract_seal':
+        this.spawnContractSeal(origin, options);
+        break;
+      case 'coin_blitz':
+        this.spawnCoinBlitz(origin, options);
+        break;
+      case 'invoice_beam':
+        this.spawnInvoiceBeam(origin, options);
+        break;
+      case 'terminal_hack':
+        this.spawnTerminalHack(origin, options);
+        break;
+      case 'cat_claws':
+        this.spawnCatClaws(origin, options);
+        break;
+      case 'bubbles':
+        this.spawnBubbles(origin, options);
+        break;
+      case 'defib_shock':
+        this.spawnDefibShock(origin, options);
+        break;
+      case 'chat_barrage':
+        this.spawnChatBarrage(origin, options);
+        break;
+      case 'spin_dash':
+        this.spawnSpinDash(origin, options);
+        break;
+      case 'magelight':
+        this.spawnMagelight(origin, options);
         break;
       default:
         assertNever(kind);
@@ -2449,6 +2769,1722 @@ export class VfxSystem {
             posAttr.setXYZ(i, Math.cos(ang) * rad, y, Math.sin(ang) * rad);
           }
           posAttr.needsUpdate = true;
+        }
+      },
+    });
+  }
+
+  // 12. tea_sip: Steaming warm amber-gold swirling teacup vapor spirals + shimmering golden splash ring!
+  private spawnTeaSip(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.set(origin.x, 0.04, origin.z);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const uProgress = { value: 0 };
+    const uTime = { value: 0 };
+
+    const porcelainMat = new THREE.MeshStandardMaterial({
+      color: 0xfffbeb,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 1,
+    });
+    const goldTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+      metalness: 0.9,
+      transparent: true,
+      opacity: 1,
+    });
+    const teaLiquidMat = new THREE.MeshBasicMaterial({
+      color: 0xb45309,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+    });
+    const vaporShaderMat = new THREE.ShaderMaterial({
+      vertexShader: VORTEX_VERT,
+      fragmentShader: AURA_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uProgress,
+        uTime,
+        uColorA: { value: new THREE.Color(0xfef3c7) },
+        uColorB: { value: new THREE.Color(0xd97706) },
+      },
+    });
+    const splashRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const dropletMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(
+      porcelainMat,
+      goldTrimMat,
+      teaLiquidMat,
+      vaporShaderMat,
+      splashRingMat,
+      dropletMat,
+    );
+
+    // Floating 3D Porcelain & Gold Teacup + Saucer Rig
+    const cupRig = new THREE.Group();
+    cupRig.position.set(0.32 * scale, 1.15 * scale, 0.42 * scale);
+
+    const saucerGeo = new THREE.CylinderGeometry(0.56 * scale, 0.42 * scale, 0.06 * scale, 20);
+    const cupBodyGeo = new THREE.CylinderGeometry(0.38 * scale, 0.24 * scale, 0.44 * scale, 20);
+    const cupRimGeo = new THREE.TorusGeometry(0.38 * scale, 0.032 * scale, 10, 24);
+    const handleGeo = new THREE.TorusGeometry(0.16 * scale, 0.03 * scale, 8, 16, Math.PI * 1.15);
+    const liquidGeo = new THREE.CircleGeometry(0.35 * scale, 20);
+    geometries.push(saucerGeo, cupBodyGeo, cupRimGeo, handleGeo, liquidGeo);
+
+    const saucer = new THREE.Mesh(saucerGeo, porcelainMat);
+    saucer.position.y = -0.24 * scale;
+    const cupBody = new THREE.Mesh(cupBodyGeo, porcelainMat);
+    const cupRim = new THREE.Mesh(cupRimGeo, goldTrimMat);
+    cupRim.rotation.x = Math.PI * 0.5;
+    cupRim.position.y = 0.22 * scale;
+    const handle = new THREE.Mesh(handleGeo, goldTrimMat);
+    handle.position.set(0.38 * scale, 0.02 * scale, 0);
+    handle.rotation.z = -Math.PI * 0.55;
+    const teaSurface = new THREE.Mesh(liquidGeo, teaLiquidMat);
+    teaSurface.rotation.x = -Math.PI * 0.5;
+    teaSurface.position.y = 0.19 * scale;
+
+    cupRig.add(saucer, cupBody, cupRim, handle, teaSurface);
+    group.add(cupRig);
+
+    // Swirling Amber-Gold Vapor Spiral Cylinder + Rising Steam Wisp Rings
+    const vaporCylGeo = new THREE.CylinderGeometry(0.88 * scale, 0.52 * scale, 2.85 * scale, 24, 1, true);
+    const wispRingGeo = new THREE.TorusGeometry(0.68 * scale, 0.038 * scale, 10, 28);
+    geometries.push(vaporCylGeo, wispRingGeo);
+
+    const vaporCyl = new THREE.Mesh(vaporCylGeo, vaporShaderMat);
+    vaporCyl.position.y = 1.62 * scale;
+    group.add(vaporCyl);
+
+    const wispRings: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const wisp = new THREE.Mesh(wispRingGeo, splashRingMat);
+      wisp.rotation.x = Math.PI * 0.5;
+      group.add(wisp);
+      wispRings.push(wisp);
+    }
+
+    // Shimmering Golden Ground Splash Ring + Crown of 12 Leaping Tea Droplets
+    const splashGeo = new THREE.RingGeometry(0.55 * scale, 1.15 * scale, 36);
+    const outerSplashGeo = new THREE.TorusGeometry(1.02 * scale, 0.045 * scale, 10, 36);
+    const dropGeo = new THREE.SphereGeometry(0.085 * scale, 10, 8);
+    geometries.push(splashGeo, outerSplashGeo, dropGeo);
+
+    const splashDisc = new THREE.Mesh(splashGeo, splashRingMat);
+    splashDisc.rotation.x = -Math.PI * 0.5;
+    splashDisc.position.y = 0.03;
+    const splashTorus = new THREE.Mesh(outerSplashGeo, dropletMat);
+    splashTorus.rotation.x = Math.PI * 0.5;
+    splashTorus.position.y = 0.06;
+    group.add(splashDisc, splashTorus);
+
+    const droplets: THREE.Mesh[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const d = new THREE.Mesh(dropGeo, dropletMat);
+      group.add(d);
+      droplets.push(d);
+    }
+
+    // Helical Steaming Vapor Motes
+    const count = 38;
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      seeds[i * 3] = (i / count) * Math.PI * 4;
+      seeds[i * 3 + 1] = 0.25 + (i % 5) * 0.14;
+      seeds[i * 3 + 2] = (i / count) * 1.4;
+    }
+    const ptsGeo = new THREE.BufferGeometry();
+    ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometries.push(ptsGeo);
+
+    const ptsMat = new THREE.PointsMaterial({
+      color: 0xfef3c7,
+      map: getSoftMoteTexture(),
+      size: 0.24 * scale,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(ptsMat);
+    group.add(new THREE.Points(ptsGeo, ptsMat));
+
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.78,
+      elapsed: 0,
+      faceCameraMeshes: [],
+      shaderUniforms: [{ uProgress, uTime }],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const env = Math.sin(p * Math.PI);
+        const fadeOut = p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+
+        // Gentle ceremonial tea-sip tilt & float
+        cupRig.position.y = (1.1 + Math.sin(p * Math.PI) * 0.24) * scale;
+        cupRig.rotation.z = Math.sin(p * Math.PI) * 0.34;
+        cupRig.rotation.y += dt * 1.8;
+
+        porcelainMat.opacity = fadeOut;
+        goldTrimMat.opacity = fadeOut;
+        teaLiquidMat.opacity = fadeOut * 0.92;
+
+        vaporCyl.rotation.y += dt * 4.4;
+        splashDisc.scale.setScalar(0.65 + p * 1.85);
+        splashTorus.scale.setScalar(0.55 + p * 1.95);
+        splashRingMat.opacity = env * 0.88;
+        dropletMat.opacity = env * 0.95;
+
+        for (let i = 0; i < wispRings.length; i += 1) {
+          const wisp = wispRings[i];
+          if (wisp === undefined) continue;
+          const lp = Math.max(0, Math.min(1, (p - i * 0.14) / 0.72));
+          wisp.position.y = (0.85 + lp * 2.15) * scale;
+          wisp.scale.setScalar(0.55 + lp * 0.95);
+          wisp.rotation.y = lp * 3.2 + i;
+          wisp.rotation.x = Math.PI * 0.5 + Math.sin(lp * 6 + i) * 0.22;
+        }
+
+        for (let i = 0; i < droplets.length; i += 1) {
+          const d = droplets[i];
+          if (d === undefined) continue;
+          const ang = (i / droplets.length) * Math.PI * 2 + p * 1.2;
+          const rad = (0.45 + p * 1.45) * scale;
+          const arcY = Math.max(0.05, Math.sin(p * Math.PI) * (0.85 + (i % 3) * 0.22)) * scale;
+          d.position.set(Math.cos(ang) * rad, arcY, Math.sin(ang) * rad);
+        }
+
+        ptsMat.opacity = env * 0.92;
+        const posAttr = ptsGeo.getAttribute('position');
+        if (posAttr instanceof THREE.BufferAttribute) {
+          for (let i = 0; i < count; i += 1) {
+            const baseA = seeds[i * 3] ?? 0;
+            const baseR = seeds[i * 3 + 1] ?? 0.4;
+            const baseH = seeds[i * 3 + 2] ?? 0;
+            const climb = ((baseH + p * 1.75) % 1.4) / 1.4;
+            const ang = baseA + p * 7.2 + climb * 3.4;
+            const rad = (baseR + climb * 0.52) * scale;
+            posAttr.setXYZ(
+              i,
+              Math.cos(ang) * rad,
+              (0.95 + climb * 2.35) * scale,
+              Math.sin(ang) * rad,
+            );
+          }
+          posAttr.needsUpdate = true;
+        }
+      },
+    });
+  }
+
+  // 13. contract_seal: Glowing cream-gold unrolling parchment rune circle + slamming crimson-gold wax seal stamp burst!
+  private spawnContractSeal(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const runeMat = new THREE.MeshBasicMaterial({
+      map: getContractRuneTexture(),
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const waxSealMat = new THREE.MeshBasicMaterial({
+      map: getWaxSealTexture(),
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const goldRollerMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 1.0,
+      roughness: 0.22,
+      metalness: 0.88,
+      transparent: true,
+      opacity: 1,
+    });
+    const crimsonBrassMat = new THREE.MeshStandardMaterial({
+      color: 0x9f1239,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.9,
+      roughness: 0.26,
+      metalness: 0.75,
+      transparent: true,
+      opacity: 0,
+    });
+    const burstRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(runeMat, waxSealMat, goldRollerMat, crimsonBrassMat, burstRingMat);
+
+    // Camera-facing Unrolling Parchment Scroll + Slamming Wax Seal Rig
+    const scrollFacing = new THREE.Group();
+    const parchmentGeo = new THREE.CircleGeometry(1.38 * scale, 40);
+    const rollerGeo = new THREE.CylinderGeometry(0.08 * scale, 0.08 * scale, 2.25 * scale, 12);
+    const sealGeo = new THREE.CircleGeometry(0.68 * scale, 32);
+    const stampDieGeo = new THREE.CylinderGeometry(0.46 * scale, 0.54 * scale, 0.28 * scale, 20);
+    const stampHandleGeo = new THREE.CylinderGeometry(0.14 * scale, 0.2 * scale, 0.65 * scale, 12);
+    geometries.push(parchmentGeo, rollerGeo, sealGeo, stampDieGeo, stampHandleGeo);
+
+    const parchmentCircle = new THREE.Mesh(parchmentGeo, runeMat);
+    const leftRoller = new THREE.Mesh(rollerGeo, goldRollerMat);
+    const rightRoller = new THREE.Mesh(rollerGeo, goldRollerMat);
+
+    const waxSealMesh = new THREE.Mesh(sealGeo, waxSealMat);
+    waxSealMesh.position.z = 0.04 * scale;
+
+    const stampRig = new THREE.Group();
+    const stampDie = new THREE.Mesh(stampDieGeo, crimsonBrassMat);
+    stampDie.rotation.x = Math.PI * 0.5;
+    const stampHandle = new THREE.Mesh(stampHandleGeo, goldRollerMat);
+    stampHandle.rotation.x = Math.PI * 0.5;
+    stampHandle.position.z = 0.44 * scale;
+    stampRig.add(stampDie, stampHandle);
+
+    scrollFacing.add(parchmentCircle, leftRoller, rightRoller, waxSealMesh, stampRig);
+    group.add(scrollFacing);
+
+    // Ground Golden Rune Circle + Crimson-Gold Stamp Shockwave Torus
+    const groundRuneGeo = new THREE.CircleGeometry(1.55 * scale, 40);
+    const shockTorusGeo = new THREE.TorusGeometry(0.95 * scale, 0.065 * scale, 10, 36);
+    geometries.push(groundRuneGeo, shockTorusGeo);
+
+    const groundRune = new THREE.Mesh(groundRuneGeo, runeMat);
+    groundRune.rotation.x = -Math.PI * 0.5;
+    groundRune.position.y = -origin.y + 0.04;
+
+    const shockTorus = new THREE.Mesh(shockTorusGeo, burstRingMat);
+    scrollFacing.add(shockTorus);
+    group.add(groundRune);
+
+    // Golden-Crimson Legal Spark Motes
+    const count = 30;
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2;
+      const sp = 1.4 + Math.random() * 2.2;
+      seeds[i * 3] = Math.cos(a) * sp * scale;
+      seeds[i * 3 + 1] = Math.sin(a) * sp * scale;
+      seeds[i * 3 + 2] = (Math.random() - 0.5) * 1.4 * scale;
+    }
+    const ptsGeo = new THREE.BufferGeometry();
+    ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometries.push(ptsGeo);
+
+    const ptsMat = new THREE.PointsMaterial({
+      color: 0xfde047,
+      map: getSoftMoteTexture(),
+      size: 0.22 * scale,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(ptsMat);
+    scrollFacing.add(new THREE.Points(ptsGeo, ptsMat));
+
+    let sealed = false;
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.8,
+      elapsed: 0,
+      faceCameraMeshes: [scrollFacing],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const fadeOut = p < 0.76 ? 1 : 1 - (p - 0.76) / 0.24;
+        const unrollP = Math.min(1, p / 0.36);
+        const unrollEase = 1 - Math.pow(1 - unrollP, 2.4);
+
+        parchmentCircle.scale.set(Math.max(0.05, unrollEase), 1, 1);
+        parchmentCircle.rotation.z += dt * 0.65;
+        groundRune.rotation.z -= dt * 0.9;
+        groundRune.scale.setScalar(0.5 + unrollEase * 0.65);
+
+        const rollerSpread = (0.08 + unrollEase * 1.26) * scale;
+        leftRoller.position.x = -rollerSpread;
+        rightRoller.position.x = rollerSpread;
+
+        runeMat.opacity = unrollEase * 0.94 * fadeOut;
+        goldRollerMat.opacity = fadeOut;
+
+        const sealAt = 0.4;
+        if (p < sealAt) {
+          const approach = Math.max(0, (p - 0.2) / 0.2);
+          stampRig.position.z = (2.6 - approach * 2.4) * scale;
+          crimsonBrassMat.opacity = approach * 0.95;
+          waxSealMat.opacity = 0;
+          burstRingMat.opacity = 0;
+          ptsMat.opacity = 0;
+        } else {
+          if (!sealed) {
+            sealed = true;
+            this.triggerScreenShake(0.24, 0.26);
+            this.triggerHitStop(0.04);
+          }
+          const afterP = (p - sealAt) / (1 - sealAt);
+          const liftBack = Math.min(1, afterP * 2.2);
+          stampRig.position.z = (0.14 + liftBack * 1.55) * scale;
+          crimsonBrassMat.opacity = Math.max(0, (1 - liftBack) * 0.95);
+
+          waxSealMat.opacity = fadeOut;
+          const sealPop = 1 + Math.sin(Math.min(1, afterP * 3.0) * Math.PI) * 0.22;
+          waxSealMesh.scale.setScalar(sealPop);
+
+          shockTorus.scale.setScalar(0.65 + afterP * 2.25);
+          burstRingMat.opacity = Math.max(0, (1 - afterP) * 0.92);
+
+          ptsMat.opacity = Math.max(0, (1 - afterP) * 0.95);
+          const posAttr = ptsGeo.getAttribute('position');
+          if (posAttr instanceof THREE.BufferAttribute) {
+            for (let i = 0; i < count; i += 1) {
+              const vx = seeds[i * 3] ?? 0;
+              const vy = seeds[i * 3 + 1] ?? 0;
+              const vz = seeds[i * 3 + 2] ?? 0;
+              posAttr.setXYZ(i, vx * afterP, vy * afterP, vz * afterP + 0.08 * scale);
+            }
+            posAttr.needsUpdate = true;
+          }
+        }
+      },
+    });
+  }
+
+  // 14. coin_blitz: Bursting fountain of spinning metallic gold coin discs + glittering jackpot star ring!
+  private spawnCoinBlitz(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const coinGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 1.35,
+      roughness: 0.16,
+      metalness: 0.92,
+      transparent: true,
+      opacity: 1,
+    });
+    const jackpotStarMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(coinGoldMat, jackpotStarMat, ringMat);
+
+    const coinGeo = new THREE.CylinderGeometry(0.22 * scale, 0.22 * scale, 0.052 * scale, 16);
+    const starGemGeo = new THREE.OctahedronGeometry(0.19 * scale, 0);
+    const haloRingGeo = new THREE.TorusGeometry(0.92 * scale, 0.055 * scale, 10, 36);
+    geometries.push(coinGeo, starGemGeo, haloRingGeo);
+
+    interface CoinParticle {
+      readonly mesh: THREE.Mesh;
+      readonly vx: number;
+      readonly vy: number;
+      readonly vz: number;
+      readonly spinX: number;
+      readonly spinZ: number;
+    }
+
+    const coins: CoinParticle[] = [];
+    const coinCount = 22;
+    for (let i = 0; i < coinCount; i += 1) {
+      const ang = (i / coinCount) * Math.PI * 2 + (i % 3) * 0.19;
+      const radialSpeed = (1.35 + (i % 5) * 0.42) * scale;
+      const upSpeed = (3.4 + (i % 4) * 0.72) * scale;
+      const mesh = new THREE.Mesh(coinGeo, coinGoldMat);
+      mesh.rotation.set(i * 0.7, ang, i * 0.4);
+      group.add(mesh);
+      coins.push({
+        mesh,
+        vx: Math.cos(ang) * radialSpeed,
+        vy: upSpeed,
+        vz: Math.sin(ang) * radialSpeed,
+        spinX: 13.0 + (i % 4) * 3.5,
+        spinZ: 9.0 + (i % 3) * 4.0,
+      });
+    }
+
+    // Glittering Jackpot Star Ring
+    const jackpotRing = new THREE.Group();
+    const torusHalo = new THREE.Mesh(haloRingGeo, ringMat);
+    torusHalo.rotation.x = Math.PI * 0.5;
+    jackpotRing.add(torusHalo);
+
+    const stars: THREE.Mesh[] = [];
+    const starCount = 8;
+    for (let i = 0; i < starCount; i += 1) {
+      const star = new THREE.Mesh(starGemGeo, jackpotStarMat);
+      star.scale.set(1.25, 0.45, 1.25);
+      jackpotRing.add(star);
+      stars.push(star);
+    }
+    group.add(jackpotRing);
+
+    // Sparkling Golden Glitter Motes
+    const moteCount = 30;
+    const positions = new Float32Array(moteCount * 3);
+    const seeds = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.6 + Math.random() * 1.8;
+      seeds[i * 3] = Math.cos(a) * r * scale;
+      seeds[i * 3 + 1] = (0.4 + Math.random() * 2.1) * scale;
+      seeds[i * 3 + 2] = Math.sin(a) * r * scale;
+    }
+    const ptsGeo = new THREE.BufferGeometry();
+    ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometries.push(ptsGeo);
+
+    const ptsMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      map: getSoftMoteTexture(),
+      size: 0.21 * scale,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(ptsMat);
+    group.add(new THREE.Points(ptsGeo, ptsMat));
+
+    this.triggerScreenShake(0.2, 0.24);
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.72,
+      elapsed: 0,
+      faceCameraMeshes: [],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const t = p * 0.68;
+        const fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+        coinGoldMat.opacity = fade;
+        jackpotStarMat.opacity = Math.sin(p * Math.PI);
+        ringMat.opacity = Math.sin(p * Math.PI) * 0.9;
+        ptsMat.opacity = fade;
+
+        for (const c of coins) {
+          c.mesh.position.set(
+            c.vx * t,
+            c.vy * t - 7.8 * scale * t * t,
+            c.vz * t,
+          );
+          c.mesh.rotation.x += dt * c.spinX;
+          c.mesh.rotation.z += dt * c.spinZ;
+        }
+
+        const ringExpand = 0.55 + p * 1.55;
+        jackpotRing.rotation.y += dt * 4.8;
+        torusHalo.scale.setScalar(ringExpand);
+
+        for (let i = 0; i < stars.length; i += 1) {
+          const st = stars[i];
+          if (st === undefined) continue;
+          const ang = (i / stars.length) * Math.PI * 2;
+          const rad = 0.92 * scale * ringExpand;
+          st.position.set(Math.cos(ang) * rad, Math.sin(p * 10 + i) * 0.15 * scale, Math.sin(ang) * rad);
+          st.rotation.y += dt * 8.0;
+        }
+
+        const posAttr = ptsGeo.getAttribute('position');
+        if (posAttr instanceof THREE.BufferAttribute) {
+          for (let i = 0; i < moteCount; i += 1) {
+            const sx = seeds[i * 3] ?? 0;
+            const sy = seeds[i * 3 + 1] ?? 0;
+            const sz = seeds[i * 3 + 2] ?? 0;
+            posAttr.setXYZ(i, sx * p, sy * Math.sin(p * Math.PI), sz * p);
+          }
+          posAttr.needsUpdate = true;
+        }
+      },
+    });
+  }
+
+  // 15. invoice_beam: Tall glowing golden itemized-receipt ribbon pillar shooting from sky/actor & slamming onto target!
+  private spawnInvoiceBeam(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.set(origin.x, 0.02, origin.z);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const ribbonTex = getInvoiceRibbonTexture();
+    const receiptMat = new THREE.MeshBasicMaterial({
+      map: ribbonTex,
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beamCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const beamGoldMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(receiptMat, beamCoreMat, beamGoldMat);
+
+    const pillarHeight = 6.8 * scale;
+    const ribbonGeo = new THREE.PlaneGeometry(0.96 * scale, pillarHeight, 1, 20);
+    const corePillarGeo = new THREE.CylinderGeometry(0.24 * scale, 0.34 * scale, pillarHeight, 16);
+    const outerPillarGeo = new THREE.CylinderGeometry(0.68 * scale, 0.85 * scale, pillarHeight, 18, 1, true);
+    const octRingGeo = new THREE.RingGeometry(0.65 * scale, 1.28 * scale, 8);
+    geometries.push(ribbonGeo, corePillarGeo, outerPillarGeo, octRingGeo);
+
+    // Wavy sculpted receipt paper strips inside the descending golden pillar
+    const posAttrRibbon = ribbonGeo.getAttribute('position');
+    if (posAttrRibbon instanceof THREE.BufferAttribute) {
+      for (let i = 0; i < posAttrRibbon.count; i += 1) {
+        const y = posAttrRibbon.getY(i);
+        posAttrRibbon.setZ(i, Math.sin(y * 2.4) * 0.18 * scale);
+      }
+      posAttrRibbon.needsUpdate = true;
+    }
+
+    const pillarRig = new THREE.Group();
+    const ribbonA = new THREE.Mesh(ribbonGeo, receiptMat);
+    const ribbonB = new THREE.Mesh(ribbonGeo, receiptMat);
+    ribbonB.rotation.y = Math.PI * 0.5;
+    const corePillar = new THREE.Mesh(corePillarGeo, beamCoreMat);
+    const outerPillar = new THREE.Mesh(outerPillarGeo, beamGoldMat);
+    pillarRig.add(outerPillar, corePillar, ribbonA, ribbonB);
+    group.add(pillarRig);
+
+    // Feeder arc ribbon shooting up from actor direction into the sky pillar
+    const arcLen = 4.2 * scale;
+    const feederGeo = new THREE.PlaneGeometry(0.55 * scale, arcLen);
+    geometries.push(feederGeo);
+    const feederMesh = new THREE.Mesh(feederGeo, receiptMat);
+    const actorYaw = computeSweepAngle(origin, options?.actorPos);
+    feederMesh.position.set(
+      -Math.sin(actorYaw) * 1.6 * scale,
+      3.6 * scale,
+      -Math.cos(actorYaw) * 1.6 * scale,
+    );
+    feederMesh.rotation.y = actorYaw;
+    feederMesh.rotation.x = 0.46;
+    group.add(feederMesh);
+
+    const shockOct = new THREE.Mesh(octRingGeo, beamGoldMat);
+    shockOct.rotation.x = -Math.PI * 0.5;
+    shockOct.position.y = 0.04;
+    group.add(shockOct);
+
+    let slammed = false;
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.76,
+      elapsed: 0,
+      faceCameraMeshes: [],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const slamAt = 0.24;
+        const fadeOut = p < 0.74 ? 1 : 1 - (p - 0.74) / 0.26;
+        ribbonTex.offset.y = -p * 3.5;
+
+        if (p < slamAt) {
+          const drop = Math.pow(p / slamAt, 2.1);
+          pillarRig.position.y = pillarHeight * 0.5 + (1 - drop) * 5.2 * scale;
+          receiptMat.opacity = Math.min(1, p * 5) * 0.95;
+          beamCoreMat.opacity = drop * 0.85;
+          beamGoldMat.opacity = drop * 0.65;
+          feederMesh.visible = true;
+        } else {
+          if (!slammed) {
+            slammed = true;
+            this.triggerScreenShake(0.3, 0.32);
+            this.triggerHitStop(0.045);
+          }
+          const afterP = (p - slamAt) / (1 - slamAt);
+          pillarRig.position.y = pillarHeight * 0.5;
+          pillarRig.rotation.y += dt * 3.2;
+          feederMesh.visible = afterP < 0.45;
+
+          const pulse = 0.88 + Math.sin(afterP * 36.0) * 0.14;
+          corePillar.scale.set(pulse * fadeOut, 1, pulse * fadeOut);
+          outerPillar.scale.set((1 + afterP * 0.3) * pulse, 1, (1 + afterP * 0.3) * pulse);
+
+          receiptMat.opacity = fadeOut * 0.95;
+          beamCoreMat.opacity = fadeOut * 0.92;
+          beamGoldMat.opacity = fadeOut * 0.78;
+          shockOct.scale.setScalar(0.8 + afterP * 2.5);
+          shockOct.rotation.z = afterP * 1.4;
+        }
+      },
+    });
+  }
+
+  // 16. terminal_hack: Cascading neon-emerald digital voxel cubes + bright green matrix laser pulse!
+  private spawnTerminalHack(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.set(origin.x, 0.02, origin.z);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const glyphTex = getMatrixGlyphTexture();
+    const matrixShellMat = new THREE.MeshBasicMaterial({
+      map: glyphTex,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const voxelSolidMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const voxelWireMat = new THREE.MeshBasicMaterial({
+      color: 0x6ee7b7,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const laserCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xecfdf5,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(matrixShellMat, voxelSolidMat, voxelWireMat, laserCoreMat);
+
+    const voxelGeo = new THREE.BoxGeometry(0.24 * scale, 0.24 * scale, 0.24 * scale);
+    const matrixCylGeo = new THREE.CylinderGeometry(1.05 * scale, 1.05 * scale, 3.3 * scale, 16, 1, true);
+    const laserPillarGeo = new THREE.CylinderGeometry(0.14 * scale, 0.2 * scale, 5.6 * scale, 12);
+    const crossBeamGeo = new THREE.BoxGeometry(2.8 * scale, 0.08 * scale, 0.08 * scale);
+    const squarePulseGeo = new THREE.RingGeometry(0.75 * scale, 1.12 * scale, 4);
+    geometries.push(voxelGeo, matrixCylGeo, laserPillarGeo, crossBeamGeo, squarePulseGeo);
+
+    const matrixShell = new THREE.Mesh(matrixCylGeo, matrixShellMat);
+    matrixShell.position.y = 1.65 * scale;
+    const laserPillar = new THREE.Mesh(laserPillarGeo, laserCoreMat);
+    laserPillar.position.y = 2.8 * scale;
+
+    const crossHair = new THREE.Group();
+    crossHair.position.y = 1.2 * scale;
+    const beamX = new THREE.Mesh(crossBeamGeo, laserCoreMat);
+    const beamZ = new THREE.Mesh(crossBeamGeo, voxelSolidMat);
+    beamZ.rotation.y = Math.PI * 0.5;
+    crossHair.add(beamX, beamZ);
+
+    const groundSquare = new THREE.Mesh(squarePulseGeo, voxelSolidMat);
+    groundSquare.rotation.x = -Math.PI * 0.5;
+    groundSquare.rotation.z = Math.PI * 0.25;
+    groundSquare.position.y = 0.04;
+
+    group.add(matrixShell, laserPillar, crossHair, groundSquare);
+
+    // 26 Cascading Neon-Emerald Digital Voxel Cubes
+    interface VoxelDrop {
+      readonly mesh: THREE.Mesh;
+      readonly x: number;
+      readonly z: number;
+      readonly phase: number;
+      readonly speed: number;
+    }
+    const voxels: VoxelDrop[] = [];
+    for (let i = 0; i < 26; i += 1) {
+      const ang = (i / 26) * Math.PI * 2 + (i % 4) * 0.3;
+      const rad = (0.3 + (i % 5) * 0.24) * scale;
+      const mesh = new THREE.Mesh(voxelGeo, i % 2 === 0 ? voxelWireMat : voxelSolidMat);
+      const s = 0.65 + (i % 3) * 0.32;
+      mesh.scale.setScalar(s);
+      group.add(mesh);
+      voxels.push({
+        mesh,
+        x: Math.cos(ang) * rad,
+        z: Math.sin(ang) * rad,
+        phase: (i * 0.17) % 1.0,
+        speed: 1.45 + (i % 4) * 0.28,
+      });
+    }
+
+    this.triggerScreenShake(0.22, 0.26);
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.74,
+      elapsed: 0,
+      faceCameraMeshes: [],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const env = Math.sin(p * Math.PI);
+        const fadeOut = p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+        glyphTex.offset.y = p * 2.4;
+
+        matrixShell.rotation.y += dt * 2.4;
+        matrixShellMat.opacity = env * 0.9;
+        voxelSolidMat.opacity = fadeOut * 0.88;
+        voxelWireMat.opacity = fadeOut * 0.96;
+
+        const laserPulse = (0.75 + Math.sin(p * 48.0) * 0.25) * fadeOut;
+        laserCoreMat.opacity = laserPulse;
+        laserPillar.scale.set(laserPulse, 1, laserPulse);
+        crossHair.position.y = (0.35 + (1 - p) * 2.1) * scale;
+        crossHair.rotation.y += dt * 6.5;
+
+        groundSquare.scale.setScalar(0.65 + p * 2.35);
+
+        for (const v of voxels) {
+          // Stepped digital quantized cascade for authentic terminal glitch feel
+          const rawCycle = (v.phase + p * v.speed) % 1.0;
+          const quantized = Math.floor(rawCycle * 14) / 14;
+          v.mesh.position.set(v.x, (1 - quantized) * 3.8 * scale + 0.18 * scale, v.z);
+          v.mesh.rotation.x += dt * 4.5;
+          v.mesh.rotation.y += dt * 6.0;
+        }
+      },
+    });
+  }
+
+  // 17. cat_claws: Three sweeping diagonal glowing pale-gold/magenta spectral feline claw slash arcs!
+  private spawnCatClaws(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const facingHolder = new THREE.Group();
+    const clawPlaneGeo = new THREE.PlaneGeometry(3.15 * scale, 3.15 * scale);
+    geometries.push(clawPlaneGeo);
+
+    interface ClawSlash {
+      readonly mesh: THREE.Mesh;
+      readonly uProgress: THREE.IUniform<number>;
+      readonly delay: number;
+    }
+
+    const claws: ClawSlash[] = [];
+    const offsets: readonly [number, number, number][] = [
+      [-0.44, 0.44, -0.05],
+      [0, 0, 0],
+      [0.44, -0.44, 0.05],
+    ];
+
+    for (let i = 0; i < 3; i += 1) {
+      const pair = offsets[i] ?? [0, 0, 0];
+      const uClawProgress: THREE.IUniform<number> = { value: 0 };
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: VORTEX_VERT,
+        fragmentShader: CLAW_ARC_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uProgress: uClawProgress,
+          uColorCore: { value: new THREE.Color(0xfef08a) },
+          uColorEdge: { value: new THREE.Color(i === 1 ? 0xf43f5e : 0xe879f9) },
+        },
+      });
+      materials.push(mat);
+
+      const mesh = new THREE.Mesh(clawPlaneGeo, mat);
+      mesh.position.set(pair[0] * scale, pair[1] * scale, pair[2] * scale);
+      facingHolder.add(mesh);
+      claws.push({ mesh, uProgress: uClawProgress, delay: i * 0.1 });
+    }
+    group.add(facingHolder);
+
+    // 28 Pale-Gold & Magenta Feline Claw Spark Motes streaking diagonally
+    const count = 28;
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      const lane = ((i % 3) - 1) * 0.44;
+      const along = (Math.random() - 0.5) * 2.2;
+      seeds[i * 3] = (along + lane) * scale;
+      seeds[i * 3 + 1] = (-along + lane) * scale;
+      seeds[i * 3 + 2] = (Math.random() - 0.5) * 0.5 * scale;
+    }
+    const ptsGeo = new THREE.BufferGeometry();
+    ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometries.push(ptsGeo);
+
+    const ptsMat = new THREE.PointsMaterial({
+      color: 0xf9a8d4,
+      map: getSoftMoteTexture(),
+      size: 0.2 * scale,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(ptsMat);
+    facingHolder.add(new THREE.Points(ptsGeo, ptsMat));
+
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.5,
+      elapsed: 0,
+      faceCameraMeshes: [facingHolder],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p) => {
+        for (const cl of claws) {
+          const localP = Math.max(0, Math.min(1, (p - cl.delay) / 0.78));
+          cl.uProgress.value = localP;
+          cl.mesh.scale.setScalar(0.88 + localP * 0.26);
+        }
+
+        ptsMat.opacity = Math.sin(p * Math.PI);
+        const posAttr = ptsGeo.getAttribute('position');
+        if (posAttr instanceof THREE.BufferAttribute) {
+          for (let i = 0; i < count; i += 1) {
+            const sx = seeds[i * 3] ?? 0;
+            const sy = seeds[i * 3 + 1] ?? 0;
+            const sz = seeds[i * 3 + 2] ?? 0;
+            posAttr.setXYZ(i, sx + p * 0.45 * scale, sy - p * 0.45 * scale, sz);
+          }
+          posAttr.needsUpdate = true;
+        }
+      },
+    });
+  }
+
+  // 18. bubbles: Explosive rising cluster of glossy iridescent translucent spheres popping outward with sparkles!
+  private spawnBubbles(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const bubbleGeo = new THREE.SphereGeometry(0.32 * scale, 18, 14);
+    const popRingGeo = new THREE.RingGeometry(0.24 * scale, 0.36 * scale, 24);
+    geometries.push(bubbleGeo, popRingGeo);
+
+    interface BubbleUnit {
+      readonly sphere: THREE.Mesh;
+      readonly popRing: THREE.Mesh;
+      readonly uOpacity: THREE.IUniform<number>;
+      readonly uProgress: THREE.IUniform<number>;
+      readonly uTime: THREE.IUniform<number>;
+      readonly popMat: THREE.MeshBasicMaterial;
+      readonly vx: number;
+      readonly vy: number;
+      readonly vz: number;
+      readonly baseScale: number;
+      readonly popAt: number;
+    }
+
+    const bubbles: BubbleUnit[] = [];
+    const shaderList: { uProgress: THREE.IUniform<number>; uTime: THREE.IUniform<number> }[] = [];
+    const faceCam: THREE.Object3D[] = [];
+    const popColors: readonly number[] = [0x67e8f9, 0xf472b6, 0xfef08a, 0xc084fc];
+
+    const bubbleCount = 18;
+    for (let i = 0; i < bubbleCount; i += 1) {
+      const uProgress: THREE.IUniform<number> = { value: 0 };
+      const uTime: THREE.IUniform<number> = { value: 0 };
+      const uOpacity: THREE.IUniform<number> = { value: 1 };
+      const bMat = new THREE.ShaderMaterial({
+        vertexShader: IRIDESCENT_BUBBLE_VERT,
+        fragmentShader: IRIDESCENT_BUBBLE_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uProgress,
+          uTime,
+          uOpacity,
+          uHueShift: { value: i * 0.85 },
+        },
+      });
+      const popMat = new THREE.MeshBasicMaterial({
+        color: popColors[i % popColors.length] ?? 0x67e8f9,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      materials.push(bMat, popMat);
+      shaderList.push({ uProgress, uTime });
+
+      const sphere = new THREE.Mesh(bubbleGeo, bMat);
+      const popRing = new THREE.Mesh(popRingGeo, popMat);
+      group.add(sphere, popRing);
+      faceCam.push(popRing);
+
+      const ang = (i / bubbleCount) * Math.PI * 2 + (i % 3) * 0.25;
+      const radSpd = (1.1 + (i % 4) * 0.45) * scale;
+      bubbles.push({
+        sphere,
+        popRing,
+        uOpacity,
+        uProgress,
+        uTime,
+        popMat,
+        vx: Math.cos(ang) * radSpd,
+        vy: (0.85 + (i % 5) * 0.48) * scale,
+        vz: Math.sin(ang) * radSpd,
+        baseScale: 0.58 + (i % 4) * 0.28,
+        popAt: 0.52 + (i % 5) * 0.08,
+      });
+    }
+
+    // Twinkling Pastel Pop Sparkles
+    const spCount = 34;
+    const positions = new Float32Array(spCount * 3);
+    const seeds = new Float32Array(spCount * 3);
+    for (let i = 0; i < spCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.5 + Math.random() * 1.9;
+      seeds[i * 3] = Math.cos(a) * r * scale;
+      seeds[i * 3 + 1] = (Math.random() - 0.2) * 2.2 * scale;
+      seeds[i * 3 + 2] = Math.sin(a) * r * scale;
+    }
+    const ptsGeo = new THREE.BufferGeometry();
+    ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometries.push(ptsGeo);
+
+    const ptsMat = new THREE.PointsMaterial({
+      color: 0xfdf4ff,
+      map: getSoftMoteTexture(),
+      size: 0.22 * scale,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(ptsMat);
+    group.add(new THREE.Points(ptsGeo, ptsMat));
+
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.72,
+      elapsed: 0,
+      faceCameraMeshes: faceCam,
+      shaderUniforms: shaderList,
+      geometries,
+      materials,
+      onUpdate: (p, _dt, elapsed) => {
+        const ease = 1 - Math.pow(1 - p, 1.8);
+        for (let i = 0; i < bubbles.length; i += 1) {
+          const b = bubbles[i];
+          if (b === undefined) continue;
+          const bx = b.vx * ease + Math.sin(elapsed * 7 + i) * 0.08 * scale;
+          const by = b.vy * p * 1.35 - 0.35 * scale;
+          const bz = b.vz * ease;
+          b.sphere.position.set(bx, by, bz);
+          b.popRing.position.set(bx, by, bz);
+
+          if (p < b.popAt) {
+            const grow = Math.min(1, p / 0.18);
+            const wobble = 1 + Math.sin(elapsed * 14 + i * 1.7) * 0.09;
+            b.sphere.visible = true;
+            b.sphere.scale.set(
+              b.baseScale * grow * wobble,
+              b.baseScale * grow * (2 - wobble),
+              b.baseScale * grow * wobble,
+            );
+            b.uOpacity.value = 0.96;
+            b.popMat.opacity = 0;
+          } else {
+            b.sphere.visible = false;
+            const popP = Math.min(1, (p - b.popAt) / 0.24);
+            b.popRing.scale.setScalar(b.baseScale * (0.85 + popP * 1.55));
+            b.popMat.opacity = (1 - popP) * 0.95;
+          }
+        }
+
+        ptsMat.opacity = Math.sin(p * Math.PI);
+        const posAttr = ptsGeo.getAttribute('position');
+        if (posAttr instanceof THREE.BufferAttribute) {
+          for (let i = 0; i < spCount; i += 1) {
+            const sx = seeds[i * 3] ?? 0;
+            const sy = seeds[i * 3 + 1] ?? 0;
+            const sz = seeds[i * 3 + 2] ?? 0;
+            posAttr.setXYZ(i, sx * ease, sy * ease + p * 0.6 * scale, sz * ease);
+          }
+          posAttr.needsUpdate = true;
+        }
+      },
+    });
+  }
+
+  // 19. defib_shock: Twin converging crackling cyan-white electric arcs + radial shockwave jolt ring!
+  private spawnDefibShock(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const coreWhiteMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const cyanArcMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const paddleMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+      metalness: 0.85,
+      transparent: true,
+      opacity: 1,
+    });
+    materials.push(coreWhiteMat, cyanArcMat, paddleMat);
+
+    // Camera-facing Twin Defibrillator Paddles + Twin Crackling Electric Arcs + ECG Pulse
+    const shockFacing = new THREE.Group();
+    const paddleGeo = new THREE.BoxGeometry(0.24 * scale, 0.56 * scale, 0.34 * scale);
+    const segCoreGeo = new THREE.CylinderGeometry(0.055 * scale, 0.055 * scale, 0.52 * scale, 7);
+    const segGlowGeo = new THREE.CylinderGeometry(0.15 * scale, 0.15 * scale, 0.54 * scale, 7);
+    const joltCoreGeo = new THREE.SphereGeometry(0.45 * scale, 16, 12);
+    const joltRingGeo = new THREE.RingGeometry(0.62 * scale, 0.98 * scale, 36);
+    const groundJoltGeo = new THREE.TorusGeometry(0.9 * scale, 0.065 * scale, 10, 36);
+    geometries.push(paddleGeo, segCoreGeo, segGlowGeo, joltCoreGeo, joltRingGeo, groundJoltGeo);
+
+    const leftPaddle = new THREE.Mesh(paddleGeo, paddleMat);
+    const rightPaddle = new THREE.Mesh(paddleGeo, paddleMat);
+    shockFacing.add(leftPaddle, rightPaddle);
+
+    interface ArcSegmentPair {
+      readonly holder: THREE.Group;
+      readonly lane: number;
+      readonly index: number;
+    }
+    const arcSegments: ArcSegmentPair[] = [];
+    const segsPerArc = 6;
+    for (const lane of [-1, 1]) {
+      for (let s = 0; s < segsPerArc; s += 1) {
+        const holder = new THREE.Group();
+        const cMesh = new THREE.Mesh(segCoreGeo, coreWhiteMat);
+        const gMesh = new THREE.Mesh(segGlowGeo, cyanArcMat);
+        cMesh.rotation.z = Math.PI * 0.5;
+        gMesh.rotation.z = Math.PI * 0.5;
+        holder.add(gMesh, cMesh);
+        shockFacing.add(holder);
+        arcSegments.push({ holder, lane, index: s });
+      }
+    }
+
+    const coreFlash = new THREE.Mesh(joltCoreGeo, coreWhiteMat);
+    const radialJoltRing = new THREE.Mesh(joltRingGeo, cyanArcMat);
+    shockFacing.add(coreFlash, radialJoltRing);
+    group.add(shockFacing);
+
+    const groundJolt = new THREE.Mesh(groundJoltGeo, cyanArcMat);
+    groundJolt.rotation.x = Math.PI * 0.5;
+    groundJolt.position.y = -origin.y + 0.05;
+    group.add(groundJolt);
+
+    let discharged = false;
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.68,
+      elapsed: 0,
+      faceCameraMeshes: [shockFacing],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, _dt, elapsed) => {
+        const clampP = Math.min(1, p / 0.24);
+        const clampEase = 1 - Math.pow(1 - clampP, 2.6);
+        const fadeOut = p < 0.68 ? 1 : 1 - (p - 0.68) / 0.32;
+
+        const paddleX = (1.85 - clampEase * 1.18) * scale;
+        leftPaddle.position.set(-paddleX, 0, 0);
+        rightPaddle.position.set(paddleX, 0, 0);
+        paddleMat.opacity = fadeOut;
+
+        // Re-jitter twin converging lightning arcs every frame
+        const spanX = paddleX * 2;
+        const stepX = spanX / segsPerArc;
+        for (const seg of arcSegments) {
+          const frac = (seg.index + 0.5) / segsPerArc - 0.5;
+          const x = frac * spanX;
+          const archY = seg.lane * Math.cos(frac * Math.PI) * 0.42 * scale;
+          const jitterY = Math.sin(elapsed * 92.0 + seg.index * 3.7 + seg.lane * 2.1) * 0.22 * scale;
+          const tilt = Math.cos(elapsed * 85.0 + seg.index * 4.3 + seg.lane) * 0.62;
+          seg.holder.position.set(x, archY + jitterY, 0);
+          seg.holder.rotation.z = tilt;
+          seg.holder.scale.set(Math.max(0.4, stepX / (0.44 * scale)), 1, 1);
+        }
+
+        const flicker = Math.sin(elapsed * 110.0) > -0.35 ? 1 : 0.42;
+        coreWhiteMat.opacity = flicker * fadeOut;
+        cyanArcMat.opacity = flicker * 0.88 * fadeOut;
+
+        if (p < 0.24) {
+          coreFlash.visible = false;
+          radialJoltRing.visible = false;
+          groundJolt.visible = false;
+        } else {
+          if (!discharged) {
+            discharged = true;
+            this.triggerScreenShake(0.34, 0.3);
+            this.triggerHitStop(0.055);
+          }
+          const joltP = (p - 0.24) / 0.76;
+          coreFlash.visible = joltP < 0.45;
+          coreFlash.scale.setScalar((1 - joltP * 1.6) * 1.35);
+
+          radialJoltRing.visible = true;
+          radialJoltRing.scale.setScalar(0.55 + joltP * 2.85);
+
+          groundJolt.visible = true;
+          groundJolt.scale.setScalar(0.6 + joltP * 2.75);
+        }
+      },
+    });
+  }
+
+  // 20. chat_barrage: Rapid volley of bright glowing crimson/white rectangular ping/message shards streaking across into target!
+  private spawnChatBarrage(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    group.rotation.y = computeSweepAngle(origin, options?.actorPos);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const shardCardGeo = new THREE.PlaneGeometry(0.96 * scale, 0.48 * scale);
+    const wakeStreakGeo = new THREE.BoxGeometry(0.05 * scale, 0.08 * scale, 1.55 * scale);
+    const impactRectGeo = new THREE.RingGeometry(0.58 * scale, 0.86 * scale, 4);
+    geometries.push(shardCardGeo, wakeStreakGeo, impactRectGeo);
+
+    const crimsonWakeMat = new THREE.MeshBasicMaterial({
+      color: 0xff1e42,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const whiteFlashMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(crimsonWakeMat, whiteFlashMat);
+
+    interface PingShard {
+      readonly rig: THREE.Group;
+      readonly card: THREE.Mesh;
+      readonly cardMat: THREE.MeshBasicMaterial;
+      readonly laneX: number;
+      readonly laneY: number;
+      readonly startP: number;
+    }
+
+    const shards: PingShard[] = [];
+    const faceCamCards: THREE.Object3D[] = [];
+    const shardCount = 12;
+
+    for (let i = 0; i < shardCount; i += 1) {
+      const cardMat = new THREE.MeshBasicMaterial({
+        map: getPingShardTexture(),
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      materials.push(cardMat);
+
+      const rig = new THREE.Group();
+      const card = new THREE.Mesh(shardCardGeo, cardMat);
+      const wake = new THREE.Mesh(wakeStreakGeo, i % 2 === 0 ? crimsonWakeMat : whiteFlashMat);
+      wake.position.z = -0.82 * scale;
+      rig.add(card, wake);
+      group.add(rig);
+      faceCamCards.push(card);
+
+      shards.push({
+        rig,
+        card,
+        cardMat,
+        laneX: (((i * 37) % 9) - 4) * 0.21 * scale,
+        laneY: (((i * 53) % 7) - 3) * 0.22 * scale,
+        startP: i * 0.048,
+      });
+    }
+
+    const impactFrame = new THREE.Mesh(impactRectGeo, crimsonWakeMat);
+    impactFrame.rotation.z = Math.PI * 0.25;
+    group.add(impactFrame);
+    faceCamCards.push(impactFrame);
+
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.62,
+      elapsed: 0,
+      faceCameraMeshes: faceCamCards,
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p) => {
+        const flightSpan = 0.36;
+        const fadeOut = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25;
+        crimsonWakeMat.opacity = Math.sin(p * Math.PI) * 0.9;
+        whiteFlashMat.opacity = Math.sin(p * Math.PI) * 0.95;
+
+        for (const sh of shards) {
+          const local = (p - sh.startP) / flightSpan;
+          if (local <= 0 || local >= 1.15) {
+            sh.rig.visible = false;
+            sh.cardMat.opacity = 0;
+            continue;
+          }
+          sh.rig.visible = true;
+          const clamped = Math.min(1, local);
+          const rush = 1 - Math.pow(1 - clamped, 2.0);
+          const z = (-4.5 + rush * 4.65) * scale;
+          sh.rig.position.set(sh.laneX * (1 - rush * 0.65), sh.laneY * (1 - rush * 0.55), z);
+          const alpha = local < 1 ? Math.min(1, local * 4) : Math.max(0, 1 - (local - 1) / 0.15);
+          sh.cardMat.opacity = alpha * fadeOut;
+        }
+
+        impactFrame.scale.setScalar(0.65 + p * 1.9);
+      },
+    });
+  }
+
+  // 21. spin_dash: Rapidly spinning glossy cobalt-blue energy sphere surrounded by flying golden Sonic-style rings!
+  private spawnSpinDash(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    group.rotation.y = computeSweepAngle(origin, options?.actorPos);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const cobaltSphereMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      emissive: 0x2563eb,
+      emissiveIntensity: 1.65,
+      roughness: 0.12,
+      metalness: 0.45,
+      transparent: true,
+      opacity: 1,
+    });
+    const electricBlueMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const sonicGoldRingMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 1.45,
+      roughness: 0.15,
+      metalness: 0.92,
+      transparent: true,
+      opacity: 1,
+    });
+    materials.push(cobaltSphereMat, electricBlueMat, sonicGoldRingMat);
+
+    // High-speed Cobalt-Blue Spin-Ball Assembly
+    const spinBallRig = new THREE.Group();
+    const ballGeo = new THREE.SphereGeometry(0.66 * scale, 20, 16);
+    const sawRingGeo = new THREE.TorusGeometry(0.78 * scale, 0.08 * scale, 8, 24);
+    const spikeFinGeo = new THREE.ConeGeometry(0.18 * scale, 0.46 * scale, 5);
+    const wakeConeGeo = new THREE.ConeGeometry(0.74 * scale, 3.1 * scale, 16, 1, true);
+    const goldRingGeo = new THREE.TorusGeometry(0.28 * scale, 0.062 * scale, 10, 24);
+    geometries.push(ballGeo, sawRingGeo, spikeFinGeo, wakeConeGeo, goldRingGeo);
+
+    const coreBall = new THREE.Mesh(ballGeo, cobaltSphereMat);
+    const sawA = new THREE.Mesh(sawRingGeo, electricBlueMat);
+    sawA.rotation.y = Math.PI * 0.5;
+    const sawB = new THREE.Mesh(sawRingGeo, electricBlueMat);
+    sawB.rotation.y = Math.PI * 0.5 + 0.42;
+    const sawC = new THREE.Mesh(sawRingGeo, electricBlueMat);
+    sawC.rotation.y = Math.PI * 0.5 - 0.42;
+
+    const finWheel = new THREE.Group();
+    for (let f = 0; f < 8; f += 1) {
+      const a = (f / 8) * Math.PI * 2;
+      const fin = new THREE.Mesh(spikeFinGeo, cobaltSphereMat);
+      fin.position.set(0, Math.sin(a) * 0.72 * scale, Math.cos(a) * 0.72 * scale);
+      fin.rotation.x = -a + Math.PI * 0.5;
+      finWheel.add(fin);
+    }
+
+    const cometWake = new THREE.Mesh(wakeConeGeo, electricBlueMat);
+    cometWake.rotation.x = Math.PI * 0.5;
+    cometWake.position.z = -1.55 * scale;
+
+    spinBallRig.add(coreBall, sawA, sawB, sawC, finWheel, cometWake);
+    group.add(spinBallRig);
+
+    // 12 Flying Golden Sonic-Style Rings bursting radially on impact!
+    interface SonicRing {
+      readonly mesh: THREE.Mesh;
+      readonly vx: number;
+      readonly vy: number;
+      readonly vz: number;
+    }
+    const rings: SonicRing[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const ang = (i / 12) * Math.PI * 2;
+      const spd = (2.1 + (i % 3) * 0.65) * scale;
+      const mesh = new THREE.Mesh(goldRingGeo, sonicGoldRingMat);
+      mesh.visible = false;
+      group.add(mesh);
+      rings.push({
+        mesh,
+        vx: Math.cos(ang) * spd,
+        vy: (2.8 + (i % 4) * 0.55) * scale,
+        vz: Math.sin(ang) * spd,
+      });
+    }
+
+    let hit = false;
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.72,
+      elapsed: 0,
+      faceCameraMeshes: [],
+      shaderUniforms: [],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const hitAt = 0.28;
+        const fadeOut = p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+
+        // Blistering spin rotation
+        finWheel.rotation.x += dt * 38.0;
+        sawA.rotation.x += dt * 32.0;
+        sawB.rotation.z -= dt * 28.0;
+        sawC.rotation.z += dt * 28.0;
+
+        cobaltSphereMat.opacity = fadeOut;
+        electricBlueMat.opacity = fadeOut * 0.85;
+        sonicGoldRingMat.opacity = fadeOut;
+
+        if (p < hitAt) {
+          const dashP = Math.pow(p / hitAt, 2.2);
+          spinBallRig.position.set(0, 0, (-4.4 + dashP * 4.4) * scale);
+        } else {
+          if (!hit) {
+            hit = true;
+            this.triggerScreenShake(0.26, 0.26);
+            this.triggerHitStop(0.045);
+          }
+          const afterT = ((p - hitAt) / (1 - hitAt)) * 0.58;
+          // Ricochet upward & through target after collision
+          spinBallRig.position.set(0, afterT * 1.65 * scale, afterT * 2.4 * scale);
+
+          for (const r of rings) {
+            r.mesh.visible = true;
+            r.mesh.position.set(
+              r.vx * afterT,
+              r.vy * afterT - 6.8 * scale * afterT * afterT,
+              r.vz * afterT,
+            );
+            r.mesh.rotation.y += dt * 14.0;
+          }
+        }
+      },
+    });
+  }
+
+  // 22. magelight: Bright Skyrim-azure floating light orb blossoming into a radiant crystalline star burst!
+  private spawnMagelight(origin: THREE.Vector3, options?: VfxSpawnOptions): void {
+    const scale = options?.scale ?? 1.0;
+    const group = new THREE.Group();
+    group.position.copy(origin);
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+
+    const uProgress = { value: 0 };
+    const uTime = { value: 0 };
+
+    const coreOrbMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const azureGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const crystalIceMat = new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const flareMat = new THREE.ShaderMaterial({
+      vertexShader: VORTEX_VERT,
+      fragmentShader: STARBURST_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uProgress,
+        uTime,
+        uColorA: { value: new THREE.Color(0x38bdf8) },
+        uColorB: { value: new THREE.Color(0xe0f2fe) },
+      },
+    });
+    materials.push(coreOrbMat, azureGlowMat, crystalIceMat, flareMat);
+
+    // Floating Skyrim-Azure Magelight Orb + Twin Orbiting Wisp Rings
+    const orbRig = new THREE.Group();
+    const coreSphereGeo = new THREE.SphereGeometry(0.32 * scale, 18, 14);
+    const haloSphereGeo = new THREE.SphereGeometry(0.62 * scale, 18, 14);
+    const orbitWispGeo = new THREE.TorusGeometry(0.76 * scale, 0.032 * scale, 8, 32);
+    const spikeCrystalGeo = new THREE.OctahedronGeometry(0.24 * scale, 0);
+    const flarePlaneGeo = new THREE.PlaneGeometry(3.3 * scale, 3.3 * scale);
+    const hexRingGeo = new THREE.RingGeometry(0.75 * scale, 1.05 * scale, 6);
+    geometries.push(
+      coreSphereGeo,
+      haloSphereGeo,
+      orbitWispGeo,
+      spikeCrystalGeo,
+      flarePlaneGeo,
+      hexRingGeo,
+    );
+
+    const coreOrb = new THREE.Mesh(coreSphereGeo, coreOrbMat);
+    const outerOrb = new THREE.Mesh(haloSphereGeo, azureGlowMat);
+    const wispA = new THREE.Mesh(orbitWispGeo, azureGlowMat);
+    wispA.rotation.x = 0.7;
+    const wispB = new THREE.Mesh(orbitWispGeo, coreOrbMat);
+    wispB.rotation.y = 0.9;
+    orbRig.add(outerOrb, coreOrb, wispA, wispB);
+    group.add(orbRig);
+
+    // 10-Ray 3D Crystalline Star Burst Assembly
+    const crystalStar = new THREE.Group();
+    const rayDirs: readonly [number, number, number][] = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+      [0.7, 0.7, 0],
+      [-0.7, 0.7, 0],
+      [0.7, -0.7, 0],
+      [-0.7, -0.7, 0],
+    ];
+    for (const [dx, dy, dz] of rayDirs) {
+      const spike = new THREE.Mesh(spikeCrystalGeo, crystalIceMat);
+      const dir = new THREE.Vector3(dx, dy, dz).normalize();
+      spike.position.copy(dir).multiplyScalar(0.55 * scale);
+      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      spike.scale.set(0.55, 2.85, 0.55);
+      crystalStar.add(spike);
+    }
+    crystalStar.visible = false;
+    group.add(crystalStar);
+
+    const flarePlane = new THREE.Mesh(flarePlaneGeo, flareMat);
+    flarePlane.visible = false;
+    const hexHalo = new THREE.Mesh(hexRingGeo, azureGlowMat);
+    hexHalo.visible = false;
+    group.add(flarePlane, hexHalo);
+
+    // 36 Shimmering Skyrim-Azure Frost/Starlight Motes
+    const count = 36;
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      const theta = (i / count) * Math.PI * 2;
+      const phi = Math.acos(2 * ((i * 0.618) % 1) - 1);
+      const spd = (1.6 + (i % 4) * 0.55) * scale;
+      seeds[i * 3] = Math.sin(phi) * Math.cos(theta) * spd;
+      seeds[i * 3 + 1] = Math.cos(phi) * spd;
+      seeds[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * spd;
+    }
+    const ptsGeo = new THREE.BufferGeometry();
+    ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometries.push(ptsGeo);
+
+    const ptsMat = new THREE.PointsMaterial({
+      color: 0xe0f2fe,
+      map: getSoftMoteTexture(),
+      size: 0.22 * scale,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    materials.push(ptsMat);
+    group.add(new THREE.Points(ptsGeo, ptsMat));
+
+    let blossomed = false;
+    this.root.add(group);
+    this.active.push({
+      group,
+      duration: 0.78,
+      elapsed: 0,
+      faceCameraMeshes: [flarePlane, hexHalo],
+      shaderUniforms: [{ uProgress, uTime }],
+      geometries,
+      materials,
+      onUpdate: (p, dt) => {
+        const bloomAt = 0.36;
+        const fadeOut = p < 0.74 ? 1 : 1 - (p - 0.74) / 0.26;
+
+        wispA.rotation.z += dt * 5.2;
+        wispB.rotation.x += dt * 4.6;
+
+        if (p < bloomAt) {
+          const floatP = p / bloomAt;
+          const swell = 0.65 + Math.sin(floatP * Math.PI * 0.5) * 0.55;
+          orbRig.position.y = floatP * 0.42 * scale;
+          orbRig.scale.setScalar(swell);
+          coreOrbMat.opacity = 1;
+          azureGlowMat.opacity = 0.82;
+        } else {
+          if (!blossomed) {
+            blossomed = true;
+            this.triggerScreenShake(0.24, 0.26);
+          }
+          const burstP = (p - bloomAt) / (1 - bloomAt);
+          const ease = 1 - Math.pow(1 - burstP, 2.2);
+
+          orbRig.position.y = 0.42 * scale;
+          orbRig.scale.setScalar(Math.max(0.1, 1.2 - burstP * 0.9));
+
+          crystalStar.visible = true;
+          crystalStar.position.y = 0.42 * scale;
+          crystalStar.rotation.y += dt * 2.4;
+          crystalStar.rotation.z += dt * 1.6;
+          crystalStar.scale.setScalar(0.55 + ease * 1.45);
+
+          flarePlane.visible = true;
+          flarePlane.position.y = 0.42 * scale;
+          flarePlane.scale.setScalar(0.7 + ease * 1.25);
+
+          hexHalo.visible = true;
+          hexHalo.position.y = 0.42 * scale;
+          hexHalo.scale.setScalar(0.6 + ease * 2.35);
+          hexHalo.rotation.z = burstP * 1.2;
+
+          coreOrbMat.opacity = fadeOut;
+          azureGlowMat.opacity = fadeOut * 0.82;
+          crystalIceMat.opacity = (1 - burstP * 0.75) * fadeOut;
+
+          ptsMat.opacity = (1 - burstP * burstP) * 0.95;
+          const posAttr = ptsGeo.getAttribute('position');
+          if (posAttr instanceof THREE.BufferAttribute) {
+            for (let i = 0; i < count; i += 1) {
+              const vx = seeds[i * 3] ?? 0;
+              const vy = seeds[i * 3 + 1] ?? 0;
+              const vz = seeds[i * 3 + 2] ?? 0;
+              posAttr.setXYZ(i, vx * ease, 0.42 * scale + vy * ease, vz * ease);
+            }
+            posAttr.needsUpdate = true;
+          }
         }
       },
     });

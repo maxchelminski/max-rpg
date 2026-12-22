@@ -74,7 +74,18 @@ export interface MoveDef {
     | 'gaster_beam'
     | 'november_rain'
     | 'h100_overdrive'
-    | 'empathy';
+    | 'empathy'
+    | 'tea_sip'
+    | 'contract_seal'
+    | 'coin_blitz'
+    | 'invoice_beam'
+    | 'terminal_hack'
+    | 'cat_claws'
+    | 'bubbles'
+    | 'defib_shock'
+    | 'chat_barrage'
+    | 'spin_dash'
+    | 'magelight';
 }
 
 export type ItemId =

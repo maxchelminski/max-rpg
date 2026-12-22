@@ -155,6 +155,21 @@ function getOrLoadPortraitCardTexture(portraitUrl: string): THREE.CanvasTexture 
   return tex;
 }
 
+function getTextureDimensions(
+  tex: THREE.Texture,
+): { readonly w: number; readonly h: number } | null {
+  const img: unknown = tex.image;
+  if (img instanceof HTMLImageElement) {
+    const w = img.naturalWidth > 0 ? img.naturalWidth : img.width;
+    const h = img.naturalHeight > 0 ? img.naturalHeight : img.height;
+    return w > 0 && h > 0 ? { w, h } : null;
+  }
+  if (img instanceof HTMLCanvasElement || img instanceof ImageBitmap) {
+    return img.width > 0 && img.height > 0 ? { w: img.width, h: img.height } : null;
+  }
+  return null;
+}
+
 async function loadOptionalImageTexture(url: string): Promise<THREE.Texture | null> {
   try {
     const res = await fetch(url);
@@ -425,27 +440,6 @@ export function createSpriteRig(
   auraGlowPlane.position.z = -0.1;
   cardRig.add(auraGlowPlane);
 
-  let disposed = false;
-  let poseSet: SpritePoseSet | null = null;
-  let currentTex: THREE.Texture = portraitTex;
-
-  const setDisplayedTex = (nextTex: THREE.Texture): void => {
-    if (currentTex !== nextTex) {
-      currentTex = nextTex;
-      portraitMat.map = nextTex;
-      portraitMat.needsUpdate = true;
-    }
-  };
-
-  // Silently check for Phase 2 animated cutout sprites (/sprites/<spriteId>/{idle1,idle2,attack,hurt}.png)
-  checkOptionalFullSprite(spec.spriteId, (foundSet) => {
-    if (disposed) return;
-    poseSet = foundSet;
-    setDisplayedTex(foundSet.idle1);
-    frameGroup.visible = false;
-    portraitPlane.scale.set(1.25, 1.18, 1);
-  });
-
   const homePos = new THREE.Vector3();
   let homeFacing = 0;
   let alive = true;
@@ -456,13 +450,53 @@ export function createSpriteRig(
   const lungeTarget = new THREE.Vector3();
   let hasStatus = false;
   const bobPhase = Math.random() * Math.PI * 2;
-  const baseLiftY = pedestalLift + cardH * 0.5;
+  let baseLiftY = pedestalLift + cardH * 0.5;
+  let headHeightVal = pedestalLift + cardH + 0.22;
+
+  let disposed = false;
+  let poseSet: SpritePoseSet | null = null;
+  let currentTex: THREE.Texture = portraitTex;
+
+  const setDisplayedTex = (nextTex: THREE.Texture): void => {
+    if (currentTex !== nextTex) {
+      currentTex = nextTex;
+      portraitMat.map = nextTex;
+      portraitMat.needsUpdate = true;
+
+      if (nextTex !== portraitTex) {
+        const dims = getTextureDimensions(nextTex);
+        const w = dims !== null ? dims.w : cardW;
+        const h = dims !== null ? dims.h : cardH;
+        const spriteH = 2.42 * scale;
+        const spriteW = Math.min(spriteH * 1.45, Math.max(spriteH * 0.35, spriteH * (w / h)));
+        const sx = (spriteW / cardW) * (team === 'enemy' ? -1 : 1);
+        const sy = spriteH / cardH;
+        portraitPlane.scale.set(sx, sy, 1);
+        baseLiftY = 0.04 + spriteH * 0.5;
+        headHeightVal = 0.04 + spriteH + 0.16;
+        frameGroup.visible = false;
+      }
+    }
+  };
+
+  // Silently check for Phase 2 animated cutout sprites (/sprites/<spriteId>/{idle1,idle2,attack,hurt}.png)
+  checkOptionalFullSprite(spec.spriteId, (foundSet) => {
+    if (disposed) return;
+    poseSet = foundSet;
+    frameGroup.visible = false;
+    setDisplayedTex(foundSet.idle1);
+    cardRig.position.y = baseLiftY;
+  });
 
   return {
     kind: 'sprite',
     root,
-    headHeight: (pedestalLift + cardH + 0.22) * 1.0,
-    centerHeight: baseLiftY,
+    get headHeight(): number {
+      return headHeightVal;
+    },
+    get centerHeight(): number {
+      return baseLiftY;
+    },
 
     setHome(position: THREE.Vector3, facingY: number): void {
       homePos.copy(position);

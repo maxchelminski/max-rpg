@@ -44,7 +44,7 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
           { kind: 'damage', power: 26 },
           { kind: 'status', status: 'def_down', turns: 2, chance: 0.3 },
         ],
-        vfx: 'slash',
+        vfx: 'spin_dash',
       },
       {
         id: 'siegel_n95_shift',
@@ -119,7 +119,7 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
         mpCost: 10,
         description: 'Blue-blur spin sweeping both allies.',
         effects: [{ kind: 'damage', power: 24 }],
-        vfx: 'slash',
+        vfx: 'spin_dash',
       },
       {
         id: 'fandom_megalovania',
@@ -277,7 +277,7 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
           { kind: 'damage', power: 34 },
           { kind: 'status', status: 'def_down', turns: 2, chance: 0.5 },
         ],
-        vfx: 'aura',
+        vfx: 'magelight',
       },
       {
         id: 'maione_transit_heal',
@@ -369,7 +369,7 @@ export const ENEMY_TEMPLATES: Partial<Readonly<Record<EnemyId, EnemyTemplate>>> 
         mpCost: 0,
         description: 'Relentless notification wave.',
         effects: [{ kind: 'damage', power: 28 }],
-        vfx: 'bolt',
+        vfx: 'chat_barrage',
       },
       {
         id: 'steven_sat_beam',
