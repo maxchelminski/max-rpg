@@ -10,7 +10,14 @@ import {
   type UnitId,
   assertNever,
 } from '../types/game';
+import {
+  type PbrKind,
+  addContactShadow,
+  buildArenaHdri,
+  getPbrMaterialTextures,
+} from './materials';
 import { type ModelRig, createModelRig } from './models';
+import { AaaPipeline } from './pipeline';
 import { type SpriteRig, createSpriteRig } from './sprites';
 import { VfxSystem } from './vfx';
 
@@ -57,7 +64,9 @@ interface AmbientParticleField {
 interface BuiltArena {
   readonly theme: ArenaTheme;
   readonly group: THREE.Group;
+  readonly envMap: THREE.Texture;
   readonly skyUniformTime: THREE.IUniform<number>;
+  readonly godRayUniformTime: THREE.IUniform<number>;
   readonly braziers: readonly AnimatedBrazier[];
   readonly floatingProps: readonly THREE.Object3D[];
   readonly rotatingProps: readonly RotatingProp[];
@@ -101,6 +110,8 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uMidColor;
   uniform vec3 uHorizonColor;
   uniform vec3 uCloudColor;
+  uniform vec3 uSunColor;
+  uniform vec3 uSunDir;
   uniform float uCloudAmount;
   uniform float uTime;
   varying vec3 vWorldDir;
@@ -146,7 +157,58 @@ const SKY_FRAG = /* glsl */ `
       sky = mix(sky, uCloudColor, cloudMask);
     }
 
+    // HDR Mie solar corona & crisp blazing sun disc aligned with arena directional lighting
+    vec3 dir = normalize(vWorldDir);
+    float cosSun = max(0.0, dot(dir, normalize(uSunDir)));
+    float mieGlow = pow(cosSun, 14.0) * 0.55 + pow(cosSun, 64.0) * 1.15;
+    float sunDisc = smoothstep(0.9965, 0.9992, cosSun) * 3.2;
+    sky += uSunColor * (mieGlow + sunDisc);
+
     gl_FragColor = vec4(sky, 1.0);
+  }
+`;
+
+const GOD_RAY_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+// Soft additive volumetric crepuscular sun god-ray shafts with zero hard quad borders
+const GOD_RAY_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uRayColor;
+  uniform float uIntensity;
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  void main() {
+    float across = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265);
+    float edgeSoft = pow(max(0.0, across), 2.35);
+
+    // Fade smoothly near ground (vUv.y -> 0) and high sky origin (vUv.y -> 1)
+    float verticalFade = smoothstep(0.02, 0.34, vUv.y) * pow(1.0 - smoothstep(0.24, 0.98, vUv.y), 1.35);
+
+    // Animated multi-band atmospheric dust shafts
+    float streakA = 0.5 + 0.5 * sin(vUv.x * 13.0 + uTime * 0.32 + vUv.y * 2.4);
+    float streakB = 0.5 + 0.5 * cos(vUv.x * 23.0 - uTime * 0.24 - vUv.y * 1.8);
+    float shafts = mix(0.52, 1.28, streakA * 0.62 + streakB * 0.38);
+
+    // Fade out cleanly if camera orbits nearly edge-on to shaft ribbon
+    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    float facing = smoothstep(0.08, 0.42, abs(dot(normalize(vWorldNormal), viewDir)));
+
+    float alpha = edgeSoft * verticalFade * shafts * facing * uIntensity;
+    if (alpha < 0.003) discard;
+    gl_FragColor = vec4(uRayColor * (0.95 + vUv.y * 0.45), alpha);
   }
 `;
 
@@ -172,7 +234,7 @@ const FLAME_FRAG = /* glsl */ `
     float dist = abs(x + sway) / max(0.08, width);
     float mask = (1.0 - smoothstep(0.35, 1.0, dist)) * smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.68, 1.0, y));
     if (mask < 0.02) discard;
-    vec3 col = mix(uOuterColor, uCoreColor, (1.0 - dist * 0.75) * (1.0 - y * 0.45));
+    vec3 col = mix(uOuterColor, uCoreColor, (1.0 - dist * 0.75) * (1.0 - y * 0.45)) * 2.35;
     gl_FragColor = vec4(col, mask * 0.95);
   }
 `;
@@ -191,7 +253,7 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
         hemiSky: 0x93c5fd,
         hemiGround: 0xd99b38,
         sunColor: 0xfff3d1,
-        sunIntensity: 2.3,
+        sunIntensity: 1.95,
         flameCore: 0xfff3b0,
         flameOuter: 0xff5e00,
       };
@@ -207,7 +269,7 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
         hemiSky: 0xfdba74,
         hemiGround: 0x855c2c,
         sunColor: 0xffc078,
-        sunIntensity: 2.1,
+        sunIntensity: 1.85,
         flameCore: 0xffe89e,
         flameOuter: 0xf97316,
       };
@@ -223,7 +285,7 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
         hemiSky: 0xfff1d2,
         hemiGround: 0xb68449,
         sunColor: 0xffe6b0,
-        sunIntensity: 2.35,
+        sunIntensity: 1.95,
         flameCore: 0xfff3b0,
         flameOuter: 0xf59e0b,
       };
@@ -239,7 +301,7 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
         hemiSky: 0x5eead4,
         hemiGround: 0x0f292e,
         sunColor: 0xccfbf1,
-        sunIntensity: 1.72,
+        sunIntensity: 1.55,
         flameCore: 0xd1fae5,
         flameOuter: 0x10b981,
       };
@@ -255,7 +317,7 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
         hemiSky: 0xe9d5ff,
         hemiGround: 0xb8813d,
         sunColor: 0xffebc2,
-        sunIntensity: 2.4,
+        sunIntensity: 2.05,
         flameCore: 0xfef08a,
         flameOuter: 0x9333ea,
       };
@@ -738,7 +800,6 @@ function createTerrainTexture(theme: ArenaTheme): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 9);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -746,6 +807,13 @@ function createTerrainTexture(theme: ArenaTheme): THREE.CanvasTexture {
 function createSculptedTerrainGeometry(theme: ArenaTheme): THREE.BufferGeometry {
   const geo = new THREE.RingGeometry(7.3, 46, 72, 20);
   geo.rotateX(-Math.PI * 0.5);
+  const uv = geo.getAttribute('uv');
+  if (uv instanceof THREE.BufferAttribute) {
+    for (let i = 0; i < uv.count; i += 1) {
+      uv.setXY(i, uv.getX(i) * 9, uv.getY(i) * 9);
+    }
+    uv.needsUpdate = true;
+  }
   const pos = geo.getAttribute('position');
   if (pos instanceof THREE.BufferAttribute) {
     for (let i = 0; i < pos.count; i += 1) {
@@ -1105,6 +1173,7 @@ function isMultiHitCapableVfx(vfx: MoveDef['vfx']): boolean {
 export class StageRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly pipeline: AaaPipeline;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -1146,41 +1215,44 @@ export class StageRenderer {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance',
       alpha: false,
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    // Raw WebGLRenderer stays linear/unmapped; ACES Filmic + linear->sRGB happen once in AaaPipeline!
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
+    this.scene.environmentIntensity = 0.62;
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 260);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
 
-    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0xd99b38, 0.95);
-    this.sunLight = new THREE.DirectionalLight(0xfff3d1, 2.2);
+    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0xd99b38, 0.4);
+    this.sunLight = new THREE.DirectionalLight(0xfff3d1, 2.35);
     this.sunLight.position.set(-7, 13, 8);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 38;
-    this.sunLight.shadow.camera.left = -9.5;
-    this.sunLight.shadow.camera.right = 9.5;
-    this.sunLight.shadow.camera.top = 9.5;
-    this.sunLight.shadow.camera.bottom = -9.5;
-    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.camera.far = 36;
+    this.sunLight.shadow.camera.left = -9.2;
+    this.sunLight.shadow.camera.right = 9.2;
+    this.sunLight.shadow.camera.top = 9.2;
+    this.sunLight.shadow.camera.bottom = -9.2;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.025;
 
-    this.rimLight = new THREE.DirectionalLight(0xc4b5fd, 0.75);
+    this.rimLight = new THREE.DirectionalLight(0xc4b5fd, 0.68);
     this.rimLight.position.set(8, 5, -9);
 
     this.scene.add(this.hemiLight, this.sunLight, this.rimLight);
     this.scene.add(this.arenaRoot, this.unitsRoot, this.vfx.root);
 
+    this.pipeline = new AaaPipeline(this.renderer);
     this.setArena('bronze_ruins');
     this.syncViewportSize();
 
@@ -1206,7 +1278,14 @@ export class StageRenderer {
     };
     this.onContextRestored = (): void => {
       this.isContextLost = false;
+      if (this.currentArena !== null) {
+        const activeTheme = this.currentArena.theme;
+        this.disposeArena(this.currentArena);
+        this.currentArena = null;
+        this.setArena(activeTheme);
+      }
       this.syncViewportSize();
+      this.pipeline.resetHistory();
       this.syncLoopState();
     };
 
@@ -1224,7 +1303,7 @@ export class StageRenderer {
     this.resizeObserver.observe(this.canvas);
 
     this.lastTimeMs = performance.now();
-    this.renderer.render(this.scene, this.camera);
+    this.pipeline.render(this.scene, this.camera, 0.016);
     this.syncLoopState();
   }
 
@@ -1245,8 +1324,12 @@ export class StageRenderer {
     this.sunLight.intensity = pal.sunIntensity;
 
     const built = this.buildArenaGeometry(theme, pal);
+    this.scene.environment = built.envMap;
+    this.scene.environmentIntensity = 0.62;
     this.arenaRoot.add(built.group);
     this.currentArena = built;
+    this.pipeline.setArenaGrade(theme);
+    this.pipeline.resetHistory();
     this.renderSingleFrameIfPaused();
   }
 
@@ -1700,6 +1783,9 @@ export class StageRenderer {
   }
 
   public setCameraMode(mode: CameraMode): void {
+    if (this.cameraMode !== mode) {
+      this.pipeline.resetHistory();
+    }
     this.cameraMode = mode;
     if (mode !== 'overview') {
       this.actionFocusBias.set(0, 0, 0);
@@ -1758,8 +1844,10 @@ export class StageRenderer {
       this.disposeArena(this.currentArena);
       this.currentArena = null;
     }
+    this.scene.environment = null;
 
     this.vfx.dispose();
+    this.pipeline.dispose();
     this.renderer.dispose();
   }
 
@@ -1791,7 +1879,7 @@ export class StageRenderer {
 
   private renderSingleFrameIfPaused(): void {
     if (!this.disposed && !this.isContextLost && this.rafId === null && !document.hidden) {
-      this.renderer.render(this.scene, this.camera);
+      this.pipeline.render(this.scene, this.camera, 0.016);
     }
   }
 
@@ -1817,7 +1905,7 @@ export class StageRenderer {
       }
 
       this.vfx.tick(combatDt, this.elapsedSec, this.camera);
-      this.renderer.render(this.scene, this.camera);
+      this.pipeline.render(this.scene, this.camera, rawDt);
     };
 
     this.rafId = requestAnimationFrame(step);
@@ -1883,10 +1971,12 @@ export class StageRenderer {
     if (this.disposed || this.isContextLost) return;
     const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const height = Math.max(1, this.canvas.clientHeight || window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.pipeline.setSize(width, height, dpr);
   }
 
   private updateCamera(dt: number, t: number, shake: THREE.Vector3): void {
@@ -1953,6 +2043,7 @@ export class StageRenderer {
     if (arena === null) return;
 
     arena.skyUniformTime.value = elapsed;
+    arena.godRayUniformTime.value = elapsed;
 
     for (const brazier of arena.braziers) {
       brazier.flameUniformTime.value = elapsed + brazier.phase;
@@ -2051,6 +2142,9 @@ export class StageRenderer {
   }
 
   private disposeArena(arena: BuiltArena): void {
+    if (this.scene.environment === arena.envMap) {
+      this.scene.environment = null;
+    }
     this.arenaRoot.remove(arena.group);
     for (const g of arena.geometries) {
       g.dispose();
@@ -2087,8 +2181,12 @@ export class StageRenderer {
       return t;
     };
 
-    // 1. Gradient + Cloud Sky Dome
-    const skyUniformTime = { value: 0 };
+    // 0. Per-Arena Linear Floating-Point PMREM HDRI Sky & Sun Reflection Environment
+    const envMap = trackTex(buildArenaHdri(theme, this.renderer));
+    const godRayUniformTime: THREE.IUniform<number> = { value: 0 };
+
+    // 1. Gradient + Cloud + HDR Sun Corona Sky Dome
+    const skyUniformTime: THREE.IUniform<number> = { value: 0 };
     const skyMat = trackMat(
       new THREE.ShaderMaterial({
         vertexShader: SKY_VERT,
@@ -2100,6 +2198,8 @@ export class StageRenderer {
           uMidColor: { value: new THREE.Color(pal.skyMid) },
           uHorizonColor: { value: new THREE.Color(pal.skyHorizon) },
           uCloudColor: { value: new THREE.Color(pal.cloudColor) },
+          uSunColor: { value: new THREE.Color(pal.sunColor) },
+          uSunDir: { value: new THREE.Vector3(-0.39, 0.56, -0.73).normalize() },
           uCloudAmount: { value: pal.cloudAmount },
           uTime: skyUniformTime,
         },
@@ -2108,15 +2208,38 @@ export class StageRenderer {
     const skyDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(140, 32, 20)), skyMat);
     group.add(skyDome);
 
-    // 2. Elevated Carved Battle Dais + Multi-Tier Plinth + Sculpted Surrounding Terrain
+    // 2. Elevated Carved Battle Dais + Multi-Tier Plinth + Sculpted Surrounding Terrain (PBR Normal + Roughness + Clearcoat!)
+    const daisPbrByTheme: Readonly<Record<ArenaTheme, PbrKind>> = {
+      bronze_ruins: 'sandstone_masonry',
+      agrarian_turnpike: 'weathered_asphalt',
+      neon_tribunal: 'red_brick',
+      bio_spire: 'wet_slate_steel',
+      chelminski_summit: 'imperial_marble',
+    };
+    const terrainPbrByTheme: Readonly<Record<ArenaTheme, PbrKind>> = {
+      bronze_ruins: 'desert_terrain',
+      agrarian_turnpike: 'desert_terrain',
+      neon_tribunal: 'sandstone_masonry',
+      bio_spire: 'wet_slate_steel',
+      chelminski_summit: 'sandstone_masonry',
+    };
+
+    const daisPbr = getPbrMaterialTextures(daisPbrByTheme[theme]);
+    const terrainPbr = getPbrMaterialTextures(terrainPbrByTheme[theme]);
+    const brushedMetalPbr = getPbrMaterialTextures('brushed_metal');
+
     const daisTex = trackTex(createDaisTexture(theme));
     const daisFloorMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: daisTex,
-        bumpMap: daisTex,
-        bumpScale: 0.028,
-        roughness: theme === 'bio_spire' ? 0.22 : 0.78,
-        metalness: theme === 'bio_spire' ? 0.76 : 0.08,
+        normalMap: daisPbr.normalMap,
+        normalScale: new THREE.Vector2(0.88, 0.88),
+        roughnessMap: daisPbr.roughnessMap,
+        roughness: theme === 'bio_spire' ? 0.24 : theme === 'chelminski_summit' ? 0.34 : 0.72,
+        metalness: theme === 'bio_spire' ? 0.78 : 0.08,
+        clearcoat: theme === 'bio_spire' ? 0.86 : theme === 'chelminski_summit' ? 0.62 : 0.2,
+        clearcoatRoughness: theme === 'bio_spire' ? 0.1 : 0.26,
+        envMapIntensity: 1.4,
       }),
     );
     const daisFloor = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(6.8, 56)), daisFloorMat);
@@ -2140,19 +2263,30 @@ export class StageRenderer {
     };
 
     const plinthMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: plinthColorByTheme[theme],
-        roughness: theme === 'bio_spire' ? 0.32 : 0.84,
-        metalness: theme === 'bio_spire' ? 0.75 : 0.08,
+        normalMap: daisPbr.normalMap,
+        normalScale: new THREE.Vector2(1.08, 1.08),
+        roughnessMap: daisPbr.roughnessMap,
+        roughness: theme === 'bio_spire' ? 0.28 : 0.8,
+        metalness: theme === 'bio_spire' ? 0.78 : 0.08,
+        clearcoat: theme === 'bio_spire' ? 0.72 : 0.14,
+        envMapIntensity: 1.28,
       }),
     );
     const daisTrimMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: trimColorByTheme[theme],
         emissive: theme === 'bio_spire' ? 0x059669 : 0x000000,
-        emissiveIntensity: 0.6,
-        roughness: 0.32,
-        metalness: 0.72,
+        emissiveIntensity: theme === 'bio_spire' ? 1.55 : 0.0,
+        normalMap: brushedMetalPbr.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: brushedMetalPbr.roughnessMap,
+        roughness: 0.22,
+        metalness: 0.88,
+        clearcoat: 0.78,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 1.85,
       }),
     );
 
@@ -2189,13 +2323,19 @@ export class StageRenderer {
       group.add(buttress);
     }
 
-    // Vertex-Displaced Sculpted Surrounding Terrain
+    // Vertex-Displaced Sculpted Surrounding Terrain with Tangent-Space Normal & Roughness Maps
     const terrainTex = trackTex(createTerrainTexture(theme));
     const terrainMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: terrainTex,
-        roughness: 0.88,
-        metalness: theme === 'bio_spire' ? 0.45 : 0.04,
+        normalMap: terrainPbr.normalMap,
+        normalScale: new THREE.Vector2(1.12, 1.12),
+        roughnessMap: terrainPbr.roughnessMap,
+        roughness: theme === 'bio_spire' ? 0.32 : 0.86,
+        metalness: theme === 'bio_spire' ? 0.62 : 0.04,
+        clearcoat: theme === 'bio_spire' ? 0.72 : 0.0,
+        clearcoatRoughness: 0.16,
+        envMapIntensity: 1.18,
       }),
     );
     const sculptedTerrain = new THREE.Mesh(
@@ -2209,16 +2349,20 @@ export class StageRenderer {
     const standMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x2a2723,
-        roughness: 0.48,
-        metalness: 0.76,
+        normalMap: brushedMetalPbr.normalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: brushedMetalPbr.roughnessMap,
+        roughness: 0.36,
+        metalness: 0.84,
+        envMapIntensity: 1.55,
       }),
     );
     const emberMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.flameCore,
         emissive: pal.flameOuter,
-        emissiveIntensity: 2.2,
-        roughness: 0.35,
+        emissiveIntensity: 2.65,
+        roughness: 0.3,
       }),
     );
     const legGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.044, 1.42, 6));
@@ -2230,6 +2374,8 @@ export class StageRenderer {
       const bGroup = new THREE.Group();
       bGroup.position.set(x, baseY, z);
       bGroup.scale.setScalar(scale);
+
+      addContactShadow(bGroup, 0, 0, 0.78, 0.72, trackMat, 0.02);
 
       for (let l = 0; l < 3; l += 1) {
         const leg = new THREE.Mesh(legGeo, standMat);
@@ -2337,6 +2483,47 @@ export class StageRenderer {
       });
     };
 
+    // Helper for Soft Additive Volumetric Sun God-Ray Shafts sweeping diagonally across the arena background
+    const godRayPlaneGeo = trackGeo(new THREE.PlaneGeometry(1, 1));
+    const addGodRayShafts = (
+      colorHex: number,
+      intensity: number,
+      shaftSpecs: readonly [number, number, number, number, number, number][],
+    ): void => {
+      const rayMat = trackMat(
+        new THREE.ShaderMaterial({
+          vertexShader: GOD_RAY_VERT,
+          fragmentShader: GOD_RAY_FRAG,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uTime: godRayUniformTime,
+            uRayColor: { value: new THREE.Color(colorHex) },
+            uIntensity: { value: intensity },
+          },
+        }),
+      );
+
+      for (const [rx, ry, rz, rw, rh, rotY] of shaftSpecs) {
+        const beamGroup = new THREE.Group();
+        beamGroup.position.set(rx, ry, rz);
+        // Diagonal golden-hour sun slant from upper-left (-X/+Y) down toward lower-right (+X)
+        beamGroup.rotation.z = -0.44;
+        beamGroup.rotation.x = 0.14;
+        beamGroup.rotation.y = rotY;
+
+        for (const crossAngle of [0, 0.52]) {
+          const ribbon = new THREE.Mesh(godRayPlaneGeo, rayMat);
+          ribbon.scale.set(rw, rh, 1);
+          ribbon.rotation.y = crossAngle;
+          beamGroup.add(ribbon);
+        }
+        group.add(beamGroup);
+      }
+    };
+
     // 3. Bespoke Multi-Layered Dioramas per Arena Theme
     let particleMode: AmbientParticleField['mode'] = 'embers';
     let particleColor = 0xfef08a;
@@ -2348,17 +2535,56 @@ export class StageRenderer {
         particleColor = 0xffb74d;
         particleSize = 0.22;
 
+        const masonryPbr = getPbrMaterialTextures('sandstone_masonry');
+        const desertPbr = getPbrMaterialTextures('desert_terrain');
+
         const sandstoneMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xc28e4e, roughness: 0.88, metalness: 0.05 }),
+          new THREE.MeshStandardMaterial({
+            map: masonryPbr.map,
+            color: 0xe6bc82,
+            normalMap: masonryPbr.normalMap,
+            normalScale: new THREE.Vector2(1.28, 1.28),
+            roughnessMap: masonryPbr.roughnessMap,
+            roughness: 0.84,
+            metalness: 0.05,
+            envMapIntensity: 1.2,
+          }),
         );
         const darkStoneMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x966732, roughness: 0.9, metalness: 0.06 }),
+          new THREE.MeshStandardMaterial({
+            map: masonryPbr.map,
+            color: 0xb6844b,
+            normalMap: masonryPbr.normalMap,
+            normalScale: new THREE.Vector2(1.35, 1.35),
+            roughnessMap: masonryPbr.roughnessMap,
+            roughness: 0.88,
+            metalness: 0.06,
+            envMapIntensity: 1.12,
+          }),
         );
         const bronzeInlayMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xcd7f32, roughness: 0.26, metalness: 0.88 }),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xd98836,
+            normalMap: brushedMetalPbr.normalMap,
+            normalScale: new THREE.Vector2(0.55, 0.55),
+            roughnessMap: brushedMetalPbr.roughnessMap,
+            roughness: 0.2,
+            metalness: 0.92,
+            clearcoat: 0.78,
+            clearcoatRoughness: 0.14,
+            envMapIntensity: 1.95,
+          }),
         );
         const mesaMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xb56d36, roughness: 0.94, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({
+            color: 0xb56d36,
+            normalMap: desertPbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: desertPbr.roughnessMap,
+            roughness: 0.92,
+            metalness: 0.02,
+            envMapIntensity: 0.95,
+          }),
         );
 
         // Inlaid gleaming bronze rings on the sandstone amphitheater dais + curved stone seating tiers
@@ -2383,6 +2609,15 @@ export class StageRenderer {
           tier2.lookAt(0, 0.56, 0);
           tier2.castShadow = true;
           group.add(tier1, tier2);
+          addContactShadow(
+            group,
+            Math.cos(ang) * 7.85,
+            Math.sin(ang) * 7.85,
+            1.45,
+            0.55,
+            trackMat,
+            0.02,
+          );
         }
 
         // Weathered Multi-Block Ruined Aqueduct Arches curving across background!
@@ -2405,6 +2640,7 @@ export class StageRenderer {
           pier.position.set(px, 2.6 * pierHScale, 0);
           pier.castShadow = true;
           aqueductGroup.add(pier);
+          addContactShadow(aqueductGroup, px, 0, 1.55, 0.72, trackMat, 0.04);
 
           if (p < 4) {
             const cap = new THREE.Mesh(capSlabGeo, darkStoneMat);
@@ -2456,6 +2692,7 @@ export class StageRenderer {
           drum.castShadow = true;
           drum.receiveShadow = true;
           group.add(drum);
+          addContactShadow(group, rx, rz, 1.15, 0.68, trackMat, 0.02);
         }
 
         // Desert Rock Outcrops + Distant Stepped Desert Mesas
@@ -2473,6 +2710,7 @@ export class StageRenderer {
           rock.rotation.y = ox;
           rock.castShadow = true;
           group.add(rock);
+          addContactShadow(group, ox, oz, 1.12 * os, 0.68, trackMat, 0.02);
         }
 
         const mesaBaseGeo = trackGeo(new THREE.CylinderGeometry(3.4, 5.8, 6.2, 9));
@@ -2494,6 +2732,11 @@ export class StageRenderer {
         }
 
         addCloudRing(38, 11.5, 12, 2.4, 0xfff7ed, 0.45, 0.014);
+        addGodRayShafts(0xffdca0, 0.2, [
+          [-5.6, 6.2, -9.4, 4.6, 15.5, 0.12],
+          [-1.2, 6.6, -10.2, 5.2, 16.5, -0.06],
+          [3.6, 5.8, -9.6, 4.2, 14.8, -0.18],
+        ]);
         addBrazier(-4.6, -6.1, 1.08);
         addBrazier(4.8, -6.1, 1.08);
         addBrazier(-6.2, -1.8, 0.95);
@@ -2505,46 +2748,100 @@ export class StageRenderer {
         particleColor = 0xfde68a;
         particleSize = 0.2;
 
+        const asphaltPbr = getPbrMaterialTextures('weathered_asphalt');
+        const darkWoodPbr = getPbrMaterialTextures('dark_wood');
+        const foliagePbr = getPbrMaterialTextures('ginkgo_foliage');
+
         const concreteMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.86, metalness: 0.08 }),
+          new THREE.MeshStandardMaterial({
+            color: 0x7c8492,
+            normalMap: asphaltPbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: asphaltPbr.roughnessMap,
+            roughness: 0.84,
+            metalness: 0.08,
+            envMapIntensity: 1.12,
+          }),
         );
         const rustedSteelMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x6e3b26, roughness: 0.62, metalness: 0.74 }),
+          new THREE.MeshStandardMaterial({
+            color: 0x7a422b,
+            normalMap: brushedMetalPbr.normalMap,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughnessMap: brushedMetalPbr.roughnessMap,
+            roughness: 0.48,
+            metalness: 0.82,
+            envMapIntensity: 1.5,
+          }),
         );
         const timberMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x5c3d22, roughness: 0.88 }),
+          new THREE.MeshStandardMaterial({
+            map: darkWoodPbr.map,
+            color: 0x9c724b,
+            normalMap: darkWoodPbr.normalMap,
+            normalScale: new THREE.Vector2(1.2, 1.2),
+            roughnessMap: darkWoodPbr.roughnessMap,
+            roughness: 0.86,
+            envMapIntensity: 0.95,
+          }),
         );
         const sodiumBulbMat = trackMat(
-          new THREE.MeshBasicMaterial({
-            color: 0xffd166,
+          new THREE.MeshStandardMaterial({
+            color: 0xffe49e,
+            emissive: 0xffb703,
+            emissiveIntensity: 2.85,
+            roughness: 0.15,
           }),
         );
         const sodiumConeMat = trackMat(
           new THREE.MeshBasicMaterial({
             color: 0xf59e0b,
             transparent: true,
-            opacity: 0.16,
+            opacity: 0.18,
             side: THREE.DoubleSide,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
           }),
         );
         const barnRedMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.82 }),
+          new THREE.MeshStandardMaterial({
+            color: 0x882020,
+            normalMap: darkWoodPbr.normalMap,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughnessMap: darkWoodPbr.roughnessMap,
+            roughness: 0.78,
+            envMapIntensity: 1.05,
+          }),
         );
         const siloMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.72, metalness: 0.25 }),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xa0aec0,
+            normalMap: brushedMetalPbr.normalMap,
+            normalScale: new THREE.Vector2(0.65, 0.65),
+            roughnessMap: brushedMetalPbr.roughnessMap,
+            roughness: 0.34,
+            metalness: 0.68,
+            clearcoat: 0.48,
+            envMapIntensity: 1.6,
+          }),
         );
         const redStarBeaconMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0xff2a2a,
             emissive: 0xdc2626,
-            emissiveIntensity: 2.8,
-            roughness: 0.2,
+            emissiveIntensity: 3.1,
+            roughness: 0.18,
           }),
         );
         const wheatStalkMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.85 }),
+          new THREE.MeshStandardMaterial({
+            color: 0xeab308,
+            normalMap: foliagePbr.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: foliagePbr.roughnessMap,
+            roughness: 0.78,
+            envMapIntensity: 1.08,
+          }),
         );
 
         // Concrete Overpass Bridge Deck Wings + Rusted Steel I-Beam Girders & Support Piers!
@@ -2589,6 +2886,7 @@ export class StageRenderer {
           post.position.set(gx, 0.58, -5.55);
           post.castShadow = true;
           group.add(post);
+          addContactShadow(group, gx, -5.45, 0.58, 0.56, trackMat, 0.02);
 
           for (const py of [0.52, 0.92]) {
             const plank = new THREE.Mesh(plankGeo, timberMat);
@@ -2629,6 +2927,7 @@ export class StageRenderer {
           haloCone.position.set(0, 2.95, 1.85);
 
           lampGroup.add(pole, arm, fixture, bulb, haloCone);
+          addContactShadow(lampGroup, 0, 0.2, 0.88, 0.68, trackMat, 0.02);
           group.add(lampGroup);
 
           if (lx === 0.2) {
@@ -2696,9 +2995,14 @@ export class StageRenderer {
         kolkhozGroup.add(starMast, redStar);
         group.add(kolkhozGroup);
 
-        // Drifting golden-hour dusk haze bands
+        // Drifting golden-hour dusk haze bands + Sunset Volumetric God-Ray Shafts
         addCloudRing(24, 1.6, 14, 1.9, 0xfcd39b, 0.24, 0.018);
         addCloudRing(38, 8.5, 10, 2.5, 0xfdba74, 0.32, -0.012);
+        addGodRayShafts(0xffb563, 0.22, [
+          [-6.4, 5.8, -8.8, 5.0, 15.8, 0.14],
+          [-0.8, 6.2, -11.4, 5.6, 16.8, -0.04],
+          [5.2, 5.6, -13.2, 4.8, 15.4, -0.16],
+        ]);
         break;
       }
 
@@ -2710,37 +3014,60 @@ export class StageRenderer {
 
         const todaiBrickTex = trackTex(createTodaiBrickTexture());
         const yasudaClockTex = trackTex(createYasudaClockTexture());
+        const redBrickPbr = getPbrMaterialTextures('red_brick');
+        const marblePbr = getPbrMaterialTextures('imperial_marble');
+        const lacquerPbr = getPbrMaterialTextures('akamon_lacquer');
+        const slatePbr = getPbrMaterialTextures('wet_slate_steel');
+        const woodPbr = getPbrMaterialTextures('dark_wood');
+        const obsGoldPbr = getPbrMaterialTextures('obsidian_gold');
+        const foliagePbr = getPbrMaterialTextures('ginkgo_foliage');
 
         const redBrickMat = trackMat(
           new THREE.MeshStandardMaterial({
             map: todaiBrickTex,
-            bumpMap: todaiBrickTex,
-            bumpScale: 0.025,
-            roughness: 0.82,
-            metalness: 0.05,
+            normalMap: redBrickPbr.normalMap,
+            normalScale: new THREE.Vector2(1.32, 1.32),
+            roughnessMap: redBrickPbr.roughnessMap,
+            roughness: 0.78,
+            metalness: 0.06,
+            envMapIntensity: 1.2,
           }),
         );
         const limestoneMat = trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: 0xe7dfd3,
-            roughness: 0.72,
+            normalMap: marblePbr.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: marblePbr.roughnessMap,
+            roughness: 0.48,
             metalness: 0.06,
+            clearcoat: 0.35,
+            clearcoatRoughness: 0.28,
+            envMapIntensity: 1.35,
           }),
         );
         const graniteStepMat = trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: 0xc8bfb3,
-            roughness: 0.78,
-            metalness: 0.06,
+            normalMap: marblePbr.normalMap,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughnessMap: marblePbr.roughnessMap,
+            roughness: 0.54,
+            metalness: 0.08,
+            clearcoat: 0.32,
+            envMapIntensity: 1.3,
           }),
         );
         const archedWindowMat = trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: 0x3b2f2a,
             emissive: 0xd97706,
-            emissiveIntensity: 0.52,
-            roughness: 0.24,
-            metalness: 0.55,
+            emissiveIntensity: 0.88,
+            roughness: 0.12,
+            metalness: 0.65,
+            clearcoat: 0.95,
+            clearcoatRoughness: 0.06,
+            envMapIntensity: 1.95,
           }),
         );
         const clockFaceMat = trackMat(
@@ -2748,82 +3075,124 @@ export class StageRenderer {
             map: yasudaClockTex,
             emissive: 0xfde68a,
             emissiveMap: yasudaClockTex,
-            emissiveIntensity: 0.95,
-            roughness: 0.25,
+            emissiveIntensity: 1.48,
+            roughness: 0.2,
           }),
         );
         const akamonCrimsonMat = trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0xb91c1c,
+          new THREE.MeshPhysicalMaterial({
+            map: lacquerPbr.map,
+            color: 0xd92626,
             emissive: 0x3b0606,
-            emissiveIntensity: 0.2,
-            roughness: 0.36,
-            metalness: 0.14,
+            emissiveIntensity: 0.22,
+            normalMap: lacquerPbr.normalMap,
+            normalScale: new THREE.Vector2(0.75, 0.75),
+            roughnessMap: lacquerPbr.roughnessMap,
+            roughness: 0.2,
+            metalness: 0.16,
+            clearcoat: 0.92,
+            clearcoatRoughness: 0.09,
+            envMapIntensity: 1.8,
           }),
         );
         const kawaraTileMat = trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: 0x222831,
-            roughness: 0.48,
-            metalness: 0.32,
+            normalMap: slatePbr.normalMap,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughnessMap: slatePbr.roughnessMap,
+            roughness: 0.34,
+            metalness: 0.38,
+            clearcoat: 0.62,
+            clearcoatRoughness: 0.18,
+            envMapIntensity: 1.6,
           }),
         );
         const darkTimberMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0x3b261a,
+            normalMap: woodPbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: woodPbr.roughnessMap,
             roughness: 0.82,
+            envMapIntensity: 0.95,
           }),
         );
         const shikkuiPlasterMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0xf5f0e6,
-            roughness: 0.78,
+            normalMap: marblePbr.normalMap,
+            normalScale: new THREE.Vector2(0.35, 0.35),
+            roughness: 0.74,
+            envMapIntensity: 1.05,
           }),
         );
         const goldHardwareMat = trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: 0xf59e0b,
             emissive: 0x78350f,
-            emissiveIntensity: 0.35,
-            roughness: 0.28,
-            metalness: 0.86,
+            emissiveIntensity: 0.45,
+            normalMap: obsGoldPbr.normalMap,
+            normalScale: new THREE.Vector2(0.65, 0.65),
+            roughnessMap: obsGoldPbr.roughnessMap,
+            roughness: 0.18,
+            metalness: 0.94,
+            clearcoat: 0.82,
+            envMapIntensity: 2.05,
           }),
         );
         const ginkgoBarkMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0x423024,
-            roughness: 0.9,
+            normalMap: woodPbr.normalMap,
+            normalScale: new THREE.Vector2(1.25, 1.25),
+            roughnessMap: woodPbr.roughnessMap,
+            roughness: 0.88,
+            envMapIntensity: 0.9,
           }),
         );
         const ginkgoGoldBrightMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0xfacc15,
             emissive: 0xa16207,
-            emissiveIntensity: 0.22,
-            roughness: 0.72,
+            emissiveIntensity: 0.26,
+            normalMap: foliagePbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: foliagePbr.roughnessMap,
+            roughness: 0.64,
+            envMapIntensity: 1.22,
           }),
         );
         const ginkgoGoldDeepMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0xeab308,
             emissive: 0x854d0e,
-            emissiveIntensity: 0.18,
-            roughness: 0.76,
+            emissiveIntensity: 0.2,
+            normalMap: foliagePbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: foliagePbr.roughnessMap,
+            roughness: 0.68,
+            envMapIntensity: 1.18,
           }),
         );
         const castIronMat = trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshPhysicalMaterial({
             color: 0x232a31,
-            roughness: 0.46,
-            metalness: 0.78,
+            normalMap: brushedMetalPbr.normalMap,
+            normalScale: new THREE.Vector2(0.8, 0.8),
+            roughnessMap: brushedMetalPbr.roughnessMap,
+            roughness: 0.36,
+            metalness: 0.84,
+            clearcoat: 0.48,
+            envMapIntensity: 1.6,
           }),
         );
         const warmGlobeMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0xfffbeb,
             emissive: 0xf59e0b,
-            emissiveIntensity: 1.65,
-            roughness: 0.2,
+            emissiveIntensity: 2.35,
+            roughness: 0.16,
           }),
         );
 
@@ -2988,6 +3357,7 @@ export class StageRenderer {
         );
         clockDial.position.set(0, 8.35, 1.46);
         yasudaGroup.add(clockBezel, clockDial);
+        addContactShadow(yasudaGroup, 0, 2.2, 4.4, 0.65, trackMat, 0.04, 1.85);
 
         group.add(yasudaGroup);
 
@@ -3008,6 +3378,7 @@ export class StageRenderer {
           pillar.position.set(px, 2.04, 0);
           pillar.castShadow = true;
           akamonGroup.add(plinthStone, pillar);
+          addContactShadow(akamonGroup, px, 0, 0.95, 0.72, trackMat, 0.03);
 
           for (const fz of [-0.62, 0.62]) {
             const subPost = new THREE.Mesh(subPillarGeo, akamonCrimsonMat);
@@ -3131,6 +3502,7 @@ export class StageRenderer {
           hipRoof.castShadow = true;
 
           bansho.add(lowerTimber, upperPlaster, latticeBay, crimsonTrimBand, hipRoof);
+          addContactShadow(bansho, 0, 0, 1.65, 0.68, trackMat, 0.03);
           akamonGroup.add(bansho);
         }
 
@@ -3187,6 +3559,7 @@ export class StageRenderer {
           fallenCarpet.rotation.x = -Math.PI * 0.5;
           fallenCarpet.position.y = 0.04;
           tree.add(fallenCarpet);
+          addContactShadow(tree, 0, 0, 2.15, 0.64, trackMat, 0.055);
 
           group.add(tree);
         };
@@ -3209,6 +3582,7 @@ export class StageRenderer {
           bench.castShadow = true;
           bench.receiveShadow = true;
           group.add(bench);
+          addContactShadow(group, bx, bz, 1.35, 0.62, trackMat, 0.02, 0.68);
         }
 
         const lanternPostGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.14, 3.35, 10));
@@ -3223,13 +3597,19 @@ export class StageRenderer {
           const globe = new THREE.Mesh(lanternGlobeGeo, warmGlobeMat);
           globe.position.set(lx, 3.52, lz);
           group.add(post, globe);
+          addContactShadow(group, lx, lz, 0.72, 0.7, trackMat, 0.02);
 
-          const warmLampLight = new THREE.PointLight(0xffcf70, 1.65, 12);
+          const warmLampLight = new THREE.PointLight(0xffcf70, 1.85, 12);
           warmLampLight.position.set(lx, 3.6, lz);
           group.add(warmLampLight);
         }
 
         addCloudRing(36, 11.4, 12, 2.5, 0xfff8eb, 0.46, 0.012);
+        addGodRayShafts(0xffe4a3, 0.21, [
+          [-5.4, 5.8, -8.2, 4.4, 15.2, 0.16],
+          [-0.4, 6.5, -10.6, 5.0, 16.4, -0.05],
+          [4.8, 5.9, -8.8, 4.2, 14.8, -0.18],
+        ]);
         break;
       }
 
@@ -3238,32 +3618,59 @@ export class StageRenderer {
         particleColor = 0x6ee7b7;
         particleSize = 0.18;
 
+        const wetSlatePbr = getPbrMaterialTextures('wet_slate_steel');
+
         const slateSteelMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.84 }),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x243247,
+            normalMap: wetSlatePbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: wetSlatePbr.roughnessMap,
+            roughness: 0.24,
+            metalness: 0.88,
+            clearcoat: 0.88,
+            clearcoatRoughness: 0.09,
+            envMapIntensity: 1.85,
+          }),
         );
         const darkTrussMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.82 }),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x111a2e,
+            normalMap: brushedMetalPbr.normalMap,
+            normalScale: new THREE.Vector2(0.9, 0.9),
+            roughnessMap: brushedMetalPbr.roughnessMap,
+            roughness: 0.34,
+            metalness: 0.88,
+            clearcoat: 0.65,
+            envMapIntensity: 1.65,
+          }),
         );
         const emeraldBioMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0x34d399,
             emissive: 0x10b981,
-            emissiveIntensity: 2.5,
+            emissiveIntensity: 2.65,
+            roughness: 0.15,
           }),
         );
         const cyanHoloMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0x38bdf8,
             emissive: 0x06b6d4,
-            emissiveIntensity: 2.5,
+            emissiveIntensity: 2.65,
+            roughness: 0.15,
           }),
         );
         const tankGlassMat = trackMat(
           new THREE.MeshPhysicalMaterial({
             color: 0x6ee7b7,
             transparent: true,
-            opacity: 0.32,
-            roughness: 0.08,
+            opacity: 0.34,
+            roughness: 0.06,
+            metalness: 0.1,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04,
+            envMapIntensity: 2.1,
             depthWrite: false,
           }),
         );
@@ -3303,6 +3710,7 @@ export class StageRenderer {
         dnaEmitterRing.rotation.x = Math.PI * 0.5;
         dnaEmitterRing.position.set(0.2, 0.62, -9.6);
         group.add(dnaBasePedestal, dnaEmitterRing);
+        addContactShadow(group, 0.2, -9.6, 2.65, 0.76, trackMat, 0.02);
 
         const dnaHelixGroup = new THREE.Group();
         dnaHelixGroup.position.set(0.2, 4.35, -9.6);
@@ -3378,6 +3786,7 @@ export class StageRenderer {
           const glass = new THREE.Mesh(glassTubeGeo, tankGlassMat);
           glass.position.y = 2.38;
           pod.add(base, top, core, glass);
+          addContactShadow(pod, 0, 0, 1.42, 0.74, trackMat, 0.02);
           group.add(pod);
         }
 
@@ -3417,30 +3826,72 @@ export class StageRenderer {
         particleColor = 0xe9d5ff;
         particleSize = 0.22;
 
+        const marblePbr = getPbrMaterialTextures('imperial_marble');
+        const obsGoldPbr = getPbrMaterialTextures('obsidian_gold');
+        const masonryPbr = getPbrMaterialTextures('sandstone_masonry');
+        const woodPbr = getPbrMaterialTextures('dark_wood');
+
         const marbleMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xebe4d8, roughness: 0.38, metalness: 0.14 }),
+          new THREE.MeshPhysicalMaterial({
+            map: marblePbr.map,
+            color: 0xf4eee4,
+            normalMap: marblePbr.normalMap,
+            normalScale: new THREE.Vector2(1.05, 1.05),
+            roughnessMap: marblePbr.roughnessMap,
+            roughness: 0.24,
+            metalness: 0.12,
+            clearcoat: 0.84,
+            clearcoatRoughness: 0.12,
+            envMapIntensity: 1.8,
+          }),
         );
         const darkGraniteMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x332d3b, roughness: 0.55, metalness: 0.35 }),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x332d3b,
+            normalMap: obsGoldPbr.normalMap,
+            normalScale: new THREE.Vector2(0.88, 0.88),
+            roughnessMap: obsGoldPbr.roughnessMap,
+            roughness: 0.34,
+            metalness: 0.42,
+            clearcoat: 0.7,
+            envMapIntensity: 1.65,
+          }),
         );
         const goldImperialMat = trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0xf59e0b,
+          new THREE.MeshPhysicalMaterial({
+            color: 0xfbbf24,
             emissive: 0x78350f,
-            emissiveIntensity: 0.5,
-            roughness: 0.22,
-            metalness: 0.9,
+            emissiveIntensity: 0.65,
+            normalMap: obsGoldPbr.normalMap,
+            normalScale: new THREE.Vector2(0.65, 0.65),
+            roughnessMap: obsGoldPbr.roughnessMap,
+            roughness: 0.16,
+            metalness: 0.95,
+            clearcoat: 0.86,
+            clearcoatRoughness: 0.1,
+            envMapIntensity: 2.1,
           }),
         );
         const imperialBannerMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0x881337,
-            roughness: 0.65,
+            normalMap: woodPbr.normalMap,
+            normalScale: new THREE.Vector2(0.45, 0.45),
+            roughnessMap: woodPbr.roughnessMap,
+            roughness: 0.62,
+            envMapIntensity: 1.08,
             side: THREE.DoubleSide,
           }),
         );
         const summitRockMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x9c7244, roughness: 0.9 }),
+          new THREE.MeshStandardMaterial({
+            color: 0xa47949,
+            normalMap: masonryPbr.normalMap,
+            normalScale: new THREE.Vector2(1.38, 1.38),
+            roughnessMap: masonryPbr.roughnessMap,
+            roughness: 0.88,
+            envMapIntensity: 1.12,
+          }),
         );
 
         // Monumental HRE Imperial Double-Arch with Golden Crest Emblem!
@@ -3461,6 +3912,7 @@ export class StageRenderer {
           const cap = new THREE.Mesh(capColGeo, goldImperialMat);
           cap.position.set(cx, 6.02, 0);
           doubleArch.add(base, col, cap);
+          addContactShadow(doubleArch, cx, 0, 1.68, 0.78, trackMat, 0.02);
         }
 
         // Twin semicircular golden-trimmed vault arches + grand entablature beam
@@ -3550,12 +4002,18 @@ export class StageRenderer {
           boulder.scale.set(bs * 1.25, bs * 0.95, bs);
           boulder.castShadow = true;
           group.add(boulder);
+          addContactShadow(group, bx, bz, 1.2 * bs, 0.7, trackMat, 0.02);
         }
 
-        // Sweeping Multi-Layered 3D Cloud Sea surrounding and below the high-altitude plateau (inspiration3-5.png!)
+        // Sweeping Multi-Layered 3D Cloud Sea + High-Altitude Imperial Volumetric God-Ray Shafts!
         addCloudRing(15.5, -0.95, 22, 1.85, 0xfff8e7, 0.78, 0.022);
         addCloudRing(24.5, -0.55, 24, 2.65, 0xfef3c7, 0.72, -0.015);
         addCloudRing(36.0, 0.25, 20, 3.6, 0xf3e8ff, 0.62, 0.01);
+        addGodRayShafts(0xffe9a8, 0.24, [
+          [-2.2, 5.8, -8.8, 3.8, 15.8, 0.1],
+          [2.1, 6.1, -8.8, 3.8, 16.2, -0.08],
+          [6.2, 5.6, -10.8, 4.6, 15.4, -0.2],
+        ]);
 
         // 4 Blazing Purple-Gold Braziers
         addBrazier(-5.8, -5.6, 1.15);
@@ -3617,7 +4075,9 @@ export class StageRenderer {
     return {
       theme,
       group,
+      envMap,
       skyUniformTime,
+      godRayUniformTime,
       braziers,
       floatingProps,
       rotatingProps,

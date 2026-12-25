@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type ActiveStatus, type MeshSpec, type StatusKind, assertNever } from '../types/game';
+import { addContactShadow, getPbrMaterialTextures } from './materials';
 import { type UnitRigAnim } from './models';
 
 export type SpriteMeshSpec = Extract<MeshSpec, { readonly kind: 'sprite' }>;
@@ -78,6 +79,38 @@ const SOFT_AURA_FRAG = /* glsl */ `
     vec3 col = mix(uColorOuter, uColorInner, clamp(radial * 1.35, 0.0, 1.0));
     col += vec3(0.28, 0.24, 0.32) * pow(radial, 2.2);
     gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Subtle directional warm-sun / cool-sky silhouette rim glow grounding 2D standees inside the 3D HDR arena
+const SPRITE_RIM_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    float centerA = texture2D(uMap, vUv).a;
+    vec2 stepUv = vec2(0.019, 0.014);
+    float neighborA = max(
+      max(texture2D(uMap, clamp(vUv + vec2(stepUv.x, 0.0), 0.0, 1.0)).a,
+          texture2D(uMap, clamp(vUv - vec2(stepUv.x, 0.0), 0.0, 1.0)).a),
+      max(texture2D(uMap, clamp(vUv + vec2(0.0, stepUv.y), 0.0, 1.0)).a,
+          texture2D(uMap, clamp(vUv - vec2(0.0, stepUv.y), 0.0, 1.0)).a)
+    );
+
+    // Rim hugs only the outer silhouette contour, never washing across faces inside the sprite
+    float rimMask = smoothstep(0.08, 0.75, neighborA) * (1.0 - smoothstep(0.18, 0.92, centerA));
+    float borderFade = (1.0 - smoothstep(0.86, 0.99, abs(vUv.x * 2.0 - 1.0))) *
+                       (1.0 - smoothstep(0.88, 0.99, abs(vUv.y * 2.0 - 1.0)));
+    float alpha = rimMask * borderFade * uOpacity;
+    if (alpha < 0.008) discard;
+
+    // Sunlit warm amber rim on upper-left (-X/+Y) vs cool sky-cerulean fill rim on lower-right
+    float sunAlign = clamp((1.0 - vUv.x) * 0.65 + vUv.y * 0.45, 0.0, 1.0);
+    vec3 coolRim = vec3(0.30, 0.48, 0.82);
+    vec3 warmRim = vec3(0.86, 0.64, 0.30);
+    vec3 rimCol = mix(coolRim, warmRim, smoothstep(0.25, 0.82, sunAlign));
+    gl_FragColor = vec4(rimCol, alpha);
   }
 `;
 
@@ -1019,15 +1052,19 @@ export function createSpriteRig(
   billboard.add(cardRig);
   root.add(billboard);
 
-  // Portrait plane
+  // Portrait plane (toneMapped + restrained base tint so real human faces look naturally lit and NEVER bloom!)
+  const PORTRAIT_BASE_TINT = 0xeee9e2;
   const portraitTex = getOrLoadPortraitCardTexture(spec.fallbackPortrait);
   const portraitMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: portraitTex,
+      color: PORTRAIT_BASE_TINT,
       transparent: true,
       alphaTest: 0.08,
-      roughness: 0.42,
-      metalness: 0.06,
+      roughness: 0.72,
+      metalness: 0.03,
+      envMapIntensity: 0.32,
+      toneMapped: true,
       side: THREE.DoubleSide,
     }),
   );
@@ -1035,25 +1072,60 @@ export function createSpriteRig(
   portraitPlane.castShadow = true;
   cardRig.add(portraitPlane);
 
+  // Subtle warm/cool environmental rim contour matching the arena sun/sky direction
+  const uRimMap: THREE.IUniform<THREE.Texture> = { value: portraitTex };
+  const uRimOpacity: THREE.IUniform<number> = { value: 0.52 };
+  const rimMat = trackMat(
+    new THREE.ShaderMaterial({
+      vertexShader: SOFT_AURA_VERT,
+      fragmentShader: SPRITE_RIM_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uMap: uRimMap,
+        uOpacity: uRimOpacity,
+      },
+    }),
+  );
+  const rimPlane = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(cardW * 1.045, cardH * 1.035)),
+    rimMat,
+  );
+  rimPlane.position.set(-0.022 * scale, 0.014 * scale, -0.018);
+  cardRig.add(rimPlane);
+
   // Stylized 3D golden / crimson fantasy hero frame (hidden automatically if full cutout sprite drops in!)
   const frameGroup = new THREE.Group();
   const primaryTrimColor = team === 'party' ? 0xf5c451 : 0xe11d48;
   const backingColor = team === 'party' ? 0x1e1b2e : 0x281019;
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
 
   const frameTrimMat = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: primaryTrimColor,
       emissive: team === 'party' ? 0x5c3d08 : 0x59081b,
       emissiveIntensity: 0.45,
-      roughness: 0.28,
-      metalness: 0.86,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.22,
+      metalness: 0.9,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.7,
     }),
   );
   const backingMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: backingColor,
-      roughness: 0.65,
-      metalness: 0.35,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.52,
+      metalness: 0.48,
+      envMapIntensity: 1.15,
     }),
   );
 
@@ -1110,19 +1182,35 @@ export function createSpriteRig(
   frameGroup.add(crest);
   cardRig.add(frameGroup);
 
-  // Subtle ground contact shadow + team pedestal ring + soft status ring
-  const shadowMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x050508,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-    }),
+  // Dual-layer grounded contact shadows (tight dark shoe umbra + wide soft ambient occlusion penumbra)
+  const umbraDisc = addContactShadow(
+    root,
+    0,
+    0.02,
+    0.66 * scale,
+    0.82,
+    trackMat,
+    0.017,
+    0.48 * scale,
   );
-  const shadowDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.88 * scale, 24)), shadowMat);
-  shadowDisc.rotation.x = -Math.PI * 0.5;
-  shadowDisc.position.y = 0.015;
-  root.add(shadowDisc);
+  const penumbraDisc = addContactShadow(
+    root,
+    0.05 * scale,
+    -0.03 * scale,
+    1.34 * scale,
+    0.48,
+    trackMat,
+    0.012,
+    1.04 * scale,
+  );
+  const umbraMat =
+    umbraDisc.material instanceof THREE.MeshBasicMaterial
+      ? umbraDisc.material
+      : trackMat(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.82 }));
+  const penumbraMat =
+    penumbraDisc.material instanceof THREE.MeshBasicMaterial
+      ? penumbraDisc.material
+      : trackMat(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.48 }));
 
   const pedestalMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -1216,6 +1304,7 @@ export function createSpriteRig(
       currentTex = nextTex;
       portraitMat.map = nextTex;
       portraitMat.needsUpdate = true;
+      uRimMap.value = nextTex;
 
       if (nextTex !== portraitTex) {
         const dims = getTextureDimensions(nextTex);
@@ -1226,6 +1315,7 @@ export function createSpriteRig(
         const sx = (spriteW / cardW) * (team === 'enemy' ? -1 : 1);
         const sy = spriteH / cardH;
         portraitPlane.scale.set(sx, sy, 1);
+        rimPlane.scale.set(sx, sy, 1);
         baseLiftY = 0.04 + spriteH * 0.5;
         headHeightVal = 0.04 + spriteH + 0.16;
         statusIndicators.updateDimensions(baseLiftY, headHeightVal);
@@ -1292,7 +1382,8 @@ export function createSpriteRig(
         cardRig.rotation.set(0, 0, 0);
         cardRig.scale.set(1, 1, 1);
         portraitMat.opacity = 1;
-        portraitMat.color.setHex(0xffffff);
+        portraitMat.color.setHex(PORTRAIT_BASE_TINT);
+        uRimOpacity.value = 0.52;
       }
     },
 
@@ -1347,12 +1438,16 @@ export function createSpriteRig(
 
       if (alive && activeAnim === 'idle') {
         root.position.lerp(homePos, Math.min(1, dt * 10));
-        cardRig.position.y = baseLiftY + Math.abs(breathe) * 0.055;
+        const lift = Math.abs(breathe) * 0.055;
+        cardRig.position.y = baseLiftY + lift;
         cardRig.scale.set(1 - breathe * 0.014, 1 + breathe * 0.018, 1);
         cardRig.rotation.set(0, 0, Math.sin(t * 1.4) * 0.02);
         portraitMat.opacity = 1;
-        portraitMat.color.setHex(0xffffff);
-        shadowMat.opacity = 0.38;
+        portraitMat.color.setHex(PORTRAIT_BASE_TINT);
+        uRimOpacity.value = 0.52;
+        const shadowTighten = 1 - lift * 0.9;
+        umbraMat.opacity = 0.82 * shadowTighten;
+        penumbraMat.opacity = 0.48 * shadowTighten;
         pedestalMat.opacity = 0.48;
       }
 
@@ -1431,8 +1526,10 @@ export function createSpriteRig(
             cardRig.rotation.x = -fall * 0.35;
             cardRig.position.y = baseLiftY * (1 - fall * 0.55);
             portraitMat.opacity = Math.max(0.28, 1 - fall * 0.65);
-            portraitMat.color.setRGB(1 - fall * 0.55, 1 - fall * 0.6, 1 - fall * 0.55);
-            shadowMat.opacity = 0.38 * (1 - fall * 0.7);
+            portraitMat.color.setRGB(0.93 - fall * 0.52, 0.91 - fall * 0.56, 0.88 - fall * 0.52);
+            umbraMat.opacity = 0.82 * (1 - fall * 0.72);
+            penumbraMat.opacity = 0.48 * (1 - fall * 0.72);
+            uRimOpacity.value = 0.52 * (1 - fall);
             pedestalMat.opacity = 0.12;
             statusMat.opacity = 0;
             uAuraOpacity.value = 0;

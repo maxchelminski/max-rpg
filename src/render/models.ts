@@ -6,6 +6,7 @@ import {
   type MeshSpec,
   assertNever,
 } from '../types/game';
+import { addContactShadow, getPbrMaterialTextures } from './materials';
 import { createStatusIndicators, statusToColor } from './sprites';
 
 export type UnitRigAnim = 'idle' | 'attack' | 'cast' | 'hurt' | 'ko' | 'phase_shift';
@@ -528,27 +529,36 @@ function buildBrickGolem(res: ResourceTracker, scale: number): ArticulatedParts 
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const terracottaPbr = getPbrMaterialTextures('terracotta_brick');
+  const masonryPbr = getPbrMaterialTextures('sandstone_masonry');
+
   const brickMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getBrickTexture(),
-      bumpMap: getBrickTexture(),
-      bumpScale: 0.04,
-      roughness: 0.82,
+      normalMap: terracottaPbr.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: terracottaPbr.roughnessMap,
+      roughness: 0.84,
       metalness: 0.08,
+      envMapIntensity: 1.22,
     }),
   );
   const darkMortarMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x2a140d,
-      roughness: 0.9,
+      normalMap: masonryPbr.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: masonryPbr.roughnessMap,
+      roughness: 0.92,
+      envMapIntensity: 0.88,
     }),
   );
   const glowMat = res.mat(
     new THREE.MeshStandardMaterial({
-      color: 0xff6a1a,
+      color: 0xff7a26,
       emissive: 0xff4500,
-      emissiveIntensity: 2.1,
-      roughness: 0.3,
+      emissiveIntensity: 2.65,
+      roughness: 0.22,
     }),
   );
 
@@ -649,62 +659,82 @@ function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
+  const slatePbr = getPbrMaterialTextures('wet_slate_steel');
+
   const gunmetalMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getIronTexture(),
-      bumpMap: getIronTexture(),
-      bumpScale: 0.03,
-      color: 0x525b68,
-      roughness: 0.38,
-      metalness: 0.86,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: metalPbr.roughnessMap,
+      color: 0x626d7d,
+      roughness: 0.32,
+      metalness: 0.9,
+      envMapIntensity: 1.68,
     }),
   );
   const darkIronMat = res.mat(
     new THREE.MeshStandardMaterial({
-      color: 0x1f242c,
-      roughness: 0.52,
-      metalness: 0.82,
+      normalMap: slatePbr.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: slatePbr.roughnessMap,
+      color: 0x222832,
+      roughness: 0.44,
+      metalness: 0.88,
+      envMapIntensity: 1.52,
     }),
   );
   const crimsonArmorMat = res.mat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: getIronTexture(),
-      color: 0xa81822,
-      roughness: 0.34,
-      metalness: 0.68,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: metalPbr.roughnessMap,
+      color: 0xb41b26,
+      roughness: 0.28,
+      metalness: 0.72,
+      clearcoat: 0.76,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.65,
     }),
   );
   const pistonChromeMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0xdbe4ee,
-      roughness: 0.16,
-      metalness: 0.96,
+    new THREE.MeshPhysicalMaterial({
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      color: 0xe6eef6,
+      roughness: 0.1,
+      metalness: 0.98,
+      clearcoat: 0.65,
+      envMapIntensity: 1.95,
     }),
   );
   const redStarMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xff2a2a,
       emissive: 0xdc2626,
-      emissiveIntensity: 1.85,
-      roughness: 0.22,
-      metalness: 0.45,
+      emissiveIntensity: 2.35,
+      roughness: 0.2,
+      metalness: 0.48,
     }),
   );
   const goldEmblemMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xfde047,
       emissive: 0xf59e0b,
-      emissiveIntensity: 2.75,
-      roughness: 0.18,
-      metalness: 0.88,
+      emissiveIntensity: 2.95,
+      roughness: 0.16,
+      metalness: 0.9,
+      envMapIntensity: 1.85,
     }),
   );
   const furnaceGlowMat = res.mat(
     new THREE.MeshStandardMaterial({
-      color: 0xff5a1f,
+      color: 0xff6224,
       emissive: 0xdc2626,
-      emissiveIntensity: 2.1,
-      roughness: 0.28,
+      emissiveIntensity: 2.55,
+      roughness: 0.24,
     }),
   );
 
@@ -991,39 +1021,62 @@ function buildFandomAmalgam(res: ResourceTracker, scale: number): ArticulatedPar
   const rightArm = new THREE.Group();
 
   // FNAF animatronic brown/tan suit casings + dark endoskeleton joints
+  const woodPbr = getPbrMaterialTextures('dark_wood');
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
+  const masonryPbr = getPbrMaterialTextures('sandstone_masonry');
+
   const bearBrownMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x6f4124,
-      roughness: 0.68,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      roughnessMap: woodPbr.roughnessMap,
+      roughness: 0.66,
       metalness: 0.08,
+      envMapIntensity: 1.16,
     }),
   );
   const bearTanMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xc99764,
-      roughness: 0.72,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(0.3, 0.3),
+      roughnessMap: woodPbr.roughnessMap,
+      roughness: 0.7,
       metalness: 0.05,
+      envMapIntensity: 1.12,
     }),
   );
   const endoMetalMat = res.mat(
     new THREE.MeshStandardMaterial({
-      color: 0x232730,
-      roughness: 0.36,
-      metalness: 0.88,
+      color: 0x262c38,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.92, 0.92),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.3,
+      metalness: 0.92,
+      envMapIntensity: 1.72,
     }),
   );
   const blackAccessoryMat = res.mat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x11131a,
-      roughness: 0.24,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughness: 0.2,
       metalness: 0.35,
+      clearcoat: 0.86,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.52,
     }),
   );
   const hatRibbonMat = res.mat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xdc2626,
-      roughness: 0.4,
+      roughness: 0.34,
       metalness: 0.15,
+      clearcoat: 0.62,
+      envMapIntensity: 1.3,
     }),
   );
   // Glossy cobalt-blue Sonic back quills!
@@ -1031,11 +1084,14 @@ function buildFandomAmalgam(res: ResourceTracker, scale: number): ArticulatedPar
     new THREE.MeshPhysicalMaterial({
       color: 0x1d4ed8,
       emissive: 0x1e3a8a,
-      emissiveIntensity: 0.35,
-      roughness: 0.16,
-      metalness: 0.25,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.12,
+      emissiveIntensity: 0.42,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughness: 0.14,
+      metalness: 0.28,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.78,
     }),
   );
   // Pitch-black eye sockets + blazing neon-cyan Undertale Sans left eye!
@@ -1048,7 +1104,7 @@ function buildFandomAmalgam(res: ResourceTracker, scale: number): ArticulatedPar
     new THREE.MeshStandardMaterial({
       color: 0x67e8f9,
       emissive: 0x06b6d4,
-      emissiveIntensity: 3.4,
+      emissiveIntensity: 3.65,
       roughness: 0.1,
     }),
   );
@@ -1056,22 +1112,28 @@ function buildFandomAmalgam(res: ResourceTracker, scale: number): ArticulatedPar
   const n95MaskMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getN95Texture(),
+      normalMap: masonryPbr.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
       color: 0xffffff,
-      roughness: 0.78,
+      roughness: 0.76,
       metalness: 0.02,
+      envMapIntensity: 0.95,
     }),
   );
   const strapMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xfef08a,
-      roughness: 0.65,
+      roughness: 0.62,
     }),
   );
   const chromeClipMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
-      roughness: 0.2,
-      metalness: 0.92,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.14,
+      metalness: 0.96,
+      envMapIntensity: 1.85,
     }),
   );
 
@@ -1376,28 +1438,41 @@ function buildMoralVector(res: ResourceTracker, scale: number): ArticulatedParts
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const obsPbr = getPbrMaterialTextures('obsidian_gold');
+
   const obsidianMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0x10131c,
-      roughness: 0.18,
-      metalness: 0.9,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x121622,
+      normalMap: obsPbr.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: obsPbr.roughnessMap,
+      roughness: 0.16,
+      metalness: 0.88,
+      clearcoat: 0.94,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.9,
     }),
   );
   const goldMat = res.mat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xfbbf24,
       emissive: 0x78350f,
-      emissiveIntensity: 0.45,
-      roughness: 0.22,
-      metalness: 0.92,
+      emissiveIntensity: 0.62,
+      normalMap: obsPbr.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: obsPbr.roughnessMap,
+      roughness: 0.18,
+      metalness: 0.95,
+      clearcoat: 0.72,
+      envMapIntensity: 2.0,
     }),
   );
   const cyanEyeMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x06b6d4,
-      emissiveIntensity: 2.6,
-      roughness: 0.15,
+      emissiveIntensity: 3.15,
+      roughness: 0.12,
     }),
   );
 
@@ -1472,82 +1547,119 @@ function buildBioHomunculus(res: ResourceTracker, scale: number): ArticulatedPar
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const slatePbr = getPbrMaterialTextures('wet_slate_steel');
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
+  const woodPbr = getPbrMaterialTextures('dark_wood');
+  const foliagePbr = getPbrMaterialTextures('ginkgo_foliage');
+
   const labSlateMat = res.mat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0x1e293b,
-      roughness: 0.34,
-      metalness: 0.82,
+      normalMap: slatePbr.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: slatePbr.roughnessMap,
+      roughness: 0.26,
+      metalness: 0.86,
+      clearcoat: 0.65,
+      envMapIntensity: 1.65,
     }),
   );
   const brassMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0xd4a347,
-      roughness: 0.28,
-      metalness: 0.88,
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd9a84a,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.6, 0.6),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.22,
+      metalness: 0.92,
+      clearcoat: 0.55,
+      envMapIntensity: 1.85,
     }),
   );
   const bioEmeraldMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x34d399,
       emissive: 0x10b981,
-      emissiveIntensity: 2.0,
-      roughness: 0.2,
+      emissiveIntensity: 2.45,
+      roughness: 0.18,
     }),
   );
   const barkMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x4a3120,
-      roughness: 0.92,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: woodPbr.roughnessMap,
+      roughness: 0.9,
       metalness: 0.04,
+      envMapIntensity: 0.92,
     }),
   );
   const talonMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xd9a05b,
-      roughness: 0.52,
-      metalness: 0.12,
+      roughness: 0.44,
+      metalness: 0.18,
+      envMapIntensity: 1.25,
     }),
   );
   const owlBreastMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getOwlPlumageTexture(),
-      roughness: 0.84,
+      normalMap: foliagePbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: foliagePbr.roughnessMap,
+      roughness: 0.8,
       metalness: 0.02,
+      envMapIntensity: 1.08,
     }),
   );
   const owlBrownMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x784826,
-      roughness: 0.86,
+      normalMap: foliagePbr.normalMap,
+      normalScale: new THREE.Vector2(0.52, 0.52),
+      roughnessMap: foliagePbr.roughnessMap,
+      roughness: 0.82,
       metalness: 0.03,
+      envMapIntensity: 1.05,
     }),
   );
   const owlWingTipMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x4e2d16,
-      roughness: 0.88,
+      normalMap: foliagePbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.85,
+      envMapIntensity: 1.0,
     }),
   );
   const catFurMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getCatFurTexture(),
-      roughness: 0.82,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.78,
       metalness: 0.02,
+      envMapIntensity: 1.08,
     }),
   );
   const earPinkMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xdba39a,
-      roughness: 0.72,
+      roughness: 0.68,
     }),
   );
   const catEyeMat = res.mat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xd9f99d,
       emissive: 0xa3e635,
-      emissiveIntensity: 0.65,
-      roughness: 0.12,
+      emissiveIntensity: 1.35,
+      roughness: 0.06,
       metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.9,
     }),
   );
   const pupilDarkMat = res.mat(
@@ -1828,27 +1940,39 @@ function buildCvsConstruct(res: ResourceTracker, scale: number): ArticulatedPart
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
+  const masonryPbr = getPbrMaterialTextures('sandstone_masonry');
+
   const receiptMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getReceiptTexture(),
-      roughness: 0.75,
+      normalMap: masonryPbr.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: masonryPbr.roughnessMap,
+      roughness: 0.72,
       metalness: 0.05,
+      envMapIntensity: 1.0,
       side: THREE.DoubleSide,
     }),
   );
   const kioskMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0x262930,
-      roughness: 0.38,
-      metalness: 0.72,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x282d36,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.3,
+      metalness: 0.82,
+      clearcoat: 0.55,
+      envMapIntensity: 1.6,
     }),
   );
   const laserMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xff1e38,
       emissive: 0xff0022,
-      emissiveIntensity: 2.8,
-      roughness: 0.15,
+      emissiveIntensity: 3.05,
+      roughness: 0.12,
     }),
   );
 
@@ -1917,26 +2041,39 @@ function buildTribunalDrone(res: ResourceTracker, scale: number): ArticulatedPar
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
+  const slatePbr = getPbrMaterialTextures('wet_slate_steel');
+
   const brassMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0xd4a437,
-      roughness: 0.26,
-      metalness: 0.88,
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd9a93c,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.2,
+      metalness: 0.92,
+      clearcoat: 0.62,
+      envMapIntensity: 1.9,
     }),
   );
   const darkSlateMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0x1e222d,
-      roughness: 0.35,
-      metalness: 0.8,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x1e2330,
+      normalMap: slatePbr.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: slatePbr.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.86,
+      clearcoat: 0.58,
+      envMapIntensity: 1.65,
     }),
   );
   const opticMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xff2e4c,
       emissive: 0xe11d48,
-      emissiveIntensity: 2.5,
-      roughness: 0.15,
+      emissiveIntensity: 2.85,
+      roughness: 0.12,
     }),
   );
 
@@ -2022,23 +2159,32 @@ function buildBronzeSlime(res: ResourceTracker, scale: number): ArticulatedParts
     new THREE.Vector2(0.09, 1.42),
     new THREE.Vector2(0.0, 1.58),
   ];
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
   const bronzeMat = res.mat(
     new THREE.MeshPhysicalMaterial({
-      color: 0xcd7f32,
-      roughness: 0.16,
-      metalness: 0.88,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
+      color: 0xd68536,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.14,
+      metalness: 0.92,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 2.05,
     }),
   );
-  const eyeWhiteMat = res.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
-  const pupilMat = res.mat(new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.2 }));
+  const eyeWhiteMat = res.mat(
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.14, clearcoat: 0.9 }),
+  );
+  const pupilMat = res.mat(
+    new THREE.MeshPhysicalMaterial({ color: 0x141418, roughness: 0.14, clearcoat: 0.9 }),
+  );
   const smileMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xff5a36,
       emissive: 0x991b1b,
-      emissiveIntensity: 0.6,
-      roughness: 0.35,
+      emissiveIntensity: 1.35,
+      roughness: 0.3,
     }),
   );
 
@@ -2089,11 +2235,19 @@ function buildDoomscrollWisp(res: ResourceTracker, scale: number): ArticulatedPa
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const obsPbr = getPbrMaterialTextures('obsidian_gold');
+
   const chassisMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0x161324,
-      roughness: 0.22,
-      metalness: 0.85,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x161426,
+      normalMap: obsPbr.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: obsPbr.roughnessMap,
+      roughness: 0.16,
+      metalness: 0.9,
+      clearcoat: 0.94,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.85,
     }),
   );
   const screenMat = res.mat(
@@ -2101,16 +2255,16 @@ function buildDoomscrollWisp(res: ResourceTracker, scale: number): ArticulatedPa
       map: getFeedTexture(),
       emissive: 0x7c3aed,
       emissiveMap: getFeedTexture(),
-      emissiveIntensity: 1.65,
-      roughness: 0.15,
+      emissiveIntensity: 1.95,
+      roughness: 0.12,
     }),
   );
   const badgeMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xf43f5e,
       emissive: 0xe11d48,
-      emissiveIntensity: 2.2,
-      roughness: 0.25,
+      emissiveIntensity: 2.55,
+      roughness: 0.22,
     }),
   );
 
@@ -2165,19 +2319,27 @@ function buildSpiteImp(res: ResourceTracker, scale: number): ArticulatedParts {
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const obsPbr = getPbrMaterialTextures('obsidian_gold');
+
   const crimsonMat = res.mat(
-    new THREE.MeshStandardMaterial({
-      color: 0x881337,
-      roughness: 0.45,
-      metalness: 0.42,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x8f153b,
+      normalMap: obsPbr.normalMap,
+      normalScale: new THREE.Vector2(0.88, 0.88),
+      roughnessMap: obsPbr.roughnessMap,
+      roughness: 0.36,
+      metalness: 0.48,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 1.5,
     }),
   );
   const hornMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xfb7185,
       emissive: 0xff2a00,
-      emissiveIntensity: 2.4,
-      roughness: 0.2,
+      emissiveIntensity: 2.75,
+      roughness: 0.18,
     }),
   );
 
@@ -2262,46 +2424,59 @@ function buildDebateChimera(res: ResourceTracker, scale: number): ArticulatedPar
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const woodPbr = getPbrMaterialTextures('dark_wood');
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
+
   const tracksuitMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x172033,
-      roughness: 0.62,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(0.36, 0.36),
+      roughnessMap: woodPbr.roughnessMap,
+      roughness: 0.6,
       metalness: 0.14,
+      envMapIntensity: 1.15,
     }),
   );
   const stripeWhiteMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
-      roughness: 0.35,
+      roughness: 0.34,
       metalness: 0.08,
+      envMapIntensity: 1.1,
     }),
   );
   const tieMat = res.mat(
     new THREE.MeshStandardMaterial({
       map: getJobstTieTexture(),
-      roughness: 0.42,
-      metalness: 0.12,
+      roughness: 0.38,
+      metalness: 0.14,
+      envMapIntensity: 1.2,
     }),
   );
   const skinMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xf1c5a4,
-      roughness: 0.54,
+      roughness: 0.52,
       metalness: 0.04,
+      envMapIntensity: 0.88,
     }),
   );
   const brownHairMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x4a2e1b,
-      roughness: 0.68,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.65,
     }),
   );
   const blueHairMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x0ea5e9,
       emissive: 0x0284c7,
-      emissiveIntensity: 0.45,
-      roughness: 0.42,
+      emissiveIntensity: 0.55,
+      roughness: 0.38,
+      envMapIntensity: 1.25,
     }),
   );
   const beardMat = res.mat(
@@ -2313,36 +2488,46 @@ function buildDebateChimera(res: ResourceTracker, scale: number): ArticulatedPar
   const headsetMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x111318,
-      roughness: 0.32,
-      metalness: 0.72,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.82,
+      envMapIntensity: 1.6,
     }),
   );
   const headsetLedMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x06b6d4,
-      emissiveIntensity: 2.1,
-      roughness: 0.2,
+      emissiveIntensity: 2.45,
+      roughness: 0.18,
     }),
   );
   const boxingGloveMat = res.mat(
     new THREE.MeshPhysicalMaterial({
       color: 0xdc2626,
       emissive: 0x450a0a,
-      emissiveIntensity: 0.35,
-      roughness: 0.18,
+      emissiveIntensity: 0.38,
+      normalMap: woodPbr.normalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.15,
       metalness: 0.12,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.14,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.75,
     }),
   );
   const goldTrimMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xd97706,
-      emissiveIntensity: 0.85,
-      roughness: 0.24,
-      metalness: 0.85,
+      emissiveIntensity: 1.05,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.2,
+      metalness: 0.9,
+      envMapIntensity: 1.85,
     }),
   );
   const eyeWhiteMat = res.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
@@ -2353,7 +2538,7 @@ function buildDebateChimera(res: ResourceTracker, scale: number): ArticulatedPar
       map: plaqueTex,
       emissive: 0x38bdf8,
       emissiveMap: plaqueTex,
-      emissiveIntensity: 1.55,
+      emissiveIntensity: 1.85,
       transparent: true,
       opacity: 0.95,
       roughness: 0.15,
@@ -2705,19 +2890,24 @@ function buildHumanoidSentinel(res: ResourceTracker, color: number, scale: numbe
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
+  const metalPbr = getPbrMaterialTextures('brushed_metal');
   const armorMat = res.mat(
     new THREE.MeshStandardMaterial({
       color,
-      roughness: 0.35,
-      metalness: 0.7,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.82,
+      envMapIntensity: 1.65,
     }),
   );
   const visorMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: color,
-      emissiveIntensity: 1.8,
-      roughness: 0.2,
+      emissiveIntensity: 2.25,
+      roughness: 0.18,
     }),
   );
 
@@ -2809,19 +2999,36 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
   const parts = buildProceduralParts(spec.modelId, spec.color, isBoss, res);
   visualHolder.add(parts.body);
 
-  // Ground contact shadow + status glow ring
-  const shadowMat = res.mat(
-    new THREE.MeshBasicMaterial({
-      color: 0x050508,
-      transparent: true,
-      opacity: 0.36,
-      depthWrite: false,
-    }),
+  // Dual-layer grounded contact shadow (tight core umbra + soft ambient occlusion penumbra) + status glow ring
+  const shadowScale = isBoss ? 1.24 : 1.02;
+  const umbraDisc = addContactShadow(
+    root,
+    0,
+    0.02,
+    shadowScale * 0.82,
+    0.8,
+    (m) => res.mat(m),
+    0.017,
+    shadowScale * 0.74,
   );
-  const shadowDisc = new THREE.Mesh(res.geo(new THREE.CircleGeometry(1.05, 24)), shadowMat);
-  shadowDisc.rotation.x = -Math.PI * 0.5;
-  shadowDisc.position.y = 0.015;
-  root.add(shadowDisc);
+  const penumbraDisc = addContactShadow(
+    root,
+    0.06 * shadowScale,
+    -0.04 * shadowScale,
+    shadowScale * 1.56,
+    0.5,
+    (m) => res.mat(m),
+    0.012,
+    shadowScale * 1.38,
+  );
+  const umbraMat =
+    umbraDisc.material instanceof THREE.MeshBasicMaterial
+      ? umbraDisc.material
+      : res.mat(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }));
+  const penumbraMat =
+    penumbraDisc.material instanceof THREE.MeshBasicMaterial
+      ? penumbraDisc.material
+      : res.mat(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5 }));
 
   const statusRingMat = res.mat(
     new THREE.MeshBasicMaterial({
@@ -3156,7 +3363,8 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
             visualHolder.rotation.x = -fall * 0.85;
             visualHolder.position.y = -fall * 0.45;
             visualHolder.scale.setScalar(Math.max(0.01, 1 - fall * 0.85));
-            shadowMat.opacity = 0.36 * (1 - fall);
+            umbraMat.opacity = 0.8 * (1 - fall);
+            penumbraMat.opacity = 0.5 * (1 - fall);
             statusRingMat.opacity = 0;
             break;
           }
@@ -3178,7 +3386,9 @@ export function createModelRig(spec: ModelMeshSpec, isBoss: boolean): ModelRig {
       } else if (alive) {
         root.position.lerp(homePos, Math.min(1, dt * 10));
         root.rotation.y = homeFacing;
-        shadowMat.opacity = 0.36;
+        const hoverAtten = Math.max(0.58, 1 - Math.max(0, parts.body.position.y) * 0.9);
+        umbraMat.opacity = 0.8 * hoverAtten;
+        penumbraMat.opacity = 0.5 * hoverAtten;
       }
 
       for (const mat of parts.bodyMaterials) {
