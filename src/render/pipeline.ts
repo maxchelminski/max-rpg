@@ -184,10 +184,14 @@ const TAA_VELOCITY_FRAG = /* glsl */ `
   }
 `;
 
-// Cinematic Finishing Pass: Aerial Haze, Micro-CA, Per-Arena Grade, Stephen Hill ACES Filmic, sRGB, Vignette & Grain
+// Cinematic Finishing Pass: SSAO, Distant Volumetric Fog, Micro-CA, Per-Arena Grade, Stephen Hill ACES Filmic, sRGB, Vignette & Grain
 const CINEMATIC_FINISH_FRAG = /* glsl */ `
   uniform sampler2D tDiffuse;
   uniform sampler2D uDepthTex;
+  uniform vec2 uTexelSize;
+  uniform mat4 uInvUnjitteredVP;
+  uniform vec3 uCameraPos;
+  uniform vec3 uSunDir;
   uniform float uHasDepth;
   uniform float uCameraNear;
   uniform float uCameraFar;
@@ -201,6 +205,8 @@ const CINEMATIC_FINISH_FRAG = /* glsl */ `
   uniform float uHazeStart;
   uniform float uHazeDensity;
   uniform float uHazeMax;
+  uniform float uFogBaseHeight;
+  uniform float uFogHeightFalloff;
   uniform float uChromaticAberration;
   uniform float uGrainAmount;
   uniform float uTime;
@@ -230,7 +236,6 @@ const CINEMATIC_FINISH_FRAG = /* glsl */ `
   }
 
   vec3 acesFilmic(vec3 color) {
-    // Three.js / Academy exposure normalization factor (1.0 / 0.6)
     vec3 c = acesInputMat(max(vec3(0.0), color) / 0.6);
     c = rrtAndOdtFit(c);
     return clamp(acesOutputMat(c), 0.0, 1.0);
@@ -249,8 +254,25 @@ const CINEMATIC_FINISH_FRAG = /* glsl */ `
     return fract((p3.x + p3.y) * p3.z);
   }
 
+  float fogNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = filmHash(i);
+    float b = filmHash(i + vec2(1.0, 0.0));
+    float c = filmHash(i + vec2(0.0, 1.0));
+    float d = filmHash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float linearizeDepth(float rawDepth) {
+    float zNdc = rawDepth * 2.0 - 1.0;
+    return (2.0 * uCameraNear * uCameraFar) /
+      max(0.0001, uCameraFar + uCameraNear - zNdc * (uCameraFar - uCameraNear));
+  }
+
   void main() {
-    // 1. Micro-Chromatic Aberration solely toward outer lens corners (0.00065)
+    // 1. Subtle outer-lens micro-chromatic aberration
     vec2 centered = vUv - 0.5;
     float r2 = dot(centered, centered);
     vec2 caShift = centered * (r2 * 2.2) * uChromaticAberration;
@@ -260,22 +282,52 @@ const CINEMATIC_FINISH_FRAG = /* glsl */ `
     float bChan = texture2D(tDiffuse, clamp(vUv - caShift, 0.0005, 0.9995)).b;
     vec3 hdr = max(vec3(0.0), vec3(rChan, gbSample.x, bChan));
 
-    // 2. Depth-Based Aerial Haze / Atmospheric Perspective on distant background geometry
+    // 2. Depth-Based Screen-Space Ambient Occlusion (SSAO) & Distant Volumetric Fog
     if (uHasDepth > 0.5) {
       float rawDepth = texture2D(uDepthTex, vUv).r;
       if (rawDepth < 0.9994) {
-        float zNdc = rawDepth * 2.0 - 1.0;
-        float linearDepth = (2.0 * uCameraNear * uCameraFar) /
-          max(0.0001, uCameraFar + uCameraNear - zNdc * (uCameraFar - uCameraNear));
-        if (linearDepth < 118.0) {
+        float linearDepth = linearizeDepth(rawDepth);
+
+        // 8-tap rotated depth AO with smooth rangeCheck (crisp crevices, zero silhouette halos)
+        if (linearDepth < 28.0) {
+          float radiusPx = clamp(54.0 / max(3.0, linearDepth), 2.0, 9.0);
+          float angle0 = filmHash(gl_FragCoord.xy) * 6.2831853;
+          float occ = 0.0;
+          for (int i = 0; i < 8; i++) {
+            float ang = angle0 + float(i) * 0.78539816;
+            float rad = radiusPx * (0.52 + 0.48 * float(i & 1));
+            vec2 offUv = clamp(vUv + vec2(cos(ang), sin(ang)) * uTexelSize * rad, 0.001, 0.999);
+            float sDepth = linearizeDepth(texture2D(uDepthTex, offUv).r);
+            float delta = linearDepth - sDepth;
+            float rangeCheck = smoothstep(1.35, 0.08, abs(delta));
+            occ += step(0.045, delta) * rangeCheck;
+          }
+          float ao = occ * 0.125;
+          float aoFade = 1.0 - smoothstep(16.0, 28.0, linearDepth);
+          hdr *= mix(1.0, 1.0 - ao * 0.34, aoFade);
+        }
+
+        // Distant Volumetric Fog: starts well past the battle dais so fighters stay crystal clear
+        if (linearDepth > uHazeStart && linearDepth < 130.0) {
+          vec4 ndc = vec4(vUv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
+          vec4 worldPos = uInvUnjitteredVP * ndc;
+          worldPos /= max(1e-5, worldPos.w);
+
           float distPastStart = max(0.0, linearDepth - uHazeStart);
-          float hazeFactor = clamp(1.0 - exp(-distPastStart * uHazeDensity), 0.0, 1.0) * uHazeMax;
-          hdr = mix(hdr, uHazeColor, hazeFactor);
+          float heightDensity = exp(-max(0.0, worldPos.y - uFogBaseHeight) * uFogHeightFalloff);
+          vec2 driftUv = worldPos.xz * 0.065 + vec2(uTime * 0.018, -uTime * 0.011);
+          float mistMod = 0.72 + 0.52 * fogNoise(driftUv);
+          float fogFactor = clamp(1.0 - exp(-distPastStart * uHazeDensity * heightDensity * mistMod), 0.0, 1.0) * uHazeMax;
+
+          vec3 viewDir = normalize(worldPos.xyz - uCameraPos);
+          float mie = pow(max(0.0, dot(viewDir, normalize(uSunDir))), 5.0);
+          vec3 fogCol = mix(uHazeColor, uHazeColor * 1.32 + vec3(0.08, 0.06, 0.03), mie * 0.55);
+          hdr = mix(hdr, fogCol, fogFactor);
         }
       }
     }
 
-    // 3. Linear HDR Exposure & Per-Arena Split-Toned Color Grading
+    // 3. Linear HDR Exposure & Calm Per-Arena Split-Toned Color Grading
     hdr *= uExposure;
     float lum = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
     float shadowMask = 1.0 - smoothstep(0.0, 0.36, lum);
@@ -292,19 +344,19 @@ const CINEMATIC_FINISH_FRAG = /* glsl */ `
     // 4. ACES Filmic Tone Mapping
     vec3 ldr = acesFilmic(hdr);
 
-    // 5. Rich Cinematic S-Curve Contrast & Perceptual Saturation
+    // 5. Calm Cinematic Contrast & Natural Saturation
     ldr = clamp((ldr - 0.5) * uContrast + 0.5, 0.0, 1.0);
     float ldrLum = dot(ldr, vec3(0.2126, 0.7152, 0.0722));
     ldr = clamp(mix(vec3(ldrLum), ldr, uSaturation), 0.0, 1.0);
 
-    // 6. Linear -> sRGB Gamma Encoding (done once here!)
+    // 6. Linear -> sRGB Gamma Encoding
     vec3 srgb = linearToSrgb(ldr);
 
-    // 7. Delicate Optical Lens Vignette
-    float vig = 1.0 - smoothstep(0.16, 0.82, r2) * 0.24;
+    // 7. Gentle Optical Lens Vignette
+    float vig = 1.0 - smoothstep(0.2, 0.86, r2) * 0.15;
     srgb *= vig;
 
-    // 8. Subtle Organic Film Grain (0.012, attenuated in bright highlights)
+    // 8. Very subtle film grain
     float grainSeed = fract(uTime * 0.731);
     float n = filmHash(gl_FragCoord.xy + vec2(grainSeed * 417.0, grainSeed * 913.0)) - 0.5;
     float grainMask = 1.0 - smoothstep(0.75, 1.0, ldrLum) * 0.6;
@@ -318,72 +370,72 @@ function getGradeProfile(theme: ArenaTheme): ArenaGradeProfile {
   switch (theme) {
     case 'bronze_ruins':
       return {
-        exposure: 0.66,
-        contrast: 1.16,
-        saturation: 1.18,
-        shadowTint: [0.92, 0.91, 1.12],
-        midTint: [1.06, 0.99, 0.9],
-        highlightTint: [1.08, 1.01, 0.9],
-        hazeColor: [0.68, 0.44, 0.2],
-        hazeStart: 15.0,
-        hazeDensity: 0.028,
-        hazeMax: 0.28,
+        exposure: 0.84,
+        contrast: 1.05,
+        saturation: 1.06,
+        shadowTint: [0.97, 0.96, 1.04],
+        midTint: [1.02, 1.0, 0.97],
+        highlightTint: [1.03, 1.0, 0.96],
+        hazeColor: [0.68, 0.5, 0.28],
+        hazeStart: 18.5,
+        hazeDensity: 0.024,
+        hazeMax: 0.26,
       };
 
     case 'agrarian_turnpike':
       return {
-        exposure: 0.68,
-        contrast: 1.16,
-        saturation: 1.16,
-        shadowTint: [0.96, 0.88, 1.14],
-        midTint: [1.07, 0.97, 0.88],
-        highlightTint: [1.1, 0.96, 0.84],
-        hazeColor: [0.62, 0.32, 0.14],
-        hazeStart: 14.0,
-        hazeDensity: 0.032,
-        hazeMax: 0.3,
+        exposure: 0.86,
+        contrast: 1.05,
+        saturation: 1.05,
+        shadowTint: [0.98, 0.95, 1.05],
+        midTint: [1.03, 0.99, 0.95],
+        highlightTint: [1.04, 0.98, 0.93],
+        hazeColor: [0.62, 0.36, 0.2],
+        hazeStart: 18.0,
+        hazeDensity: 0.028,
+        hazeMax: 0.28,
       };
 
     case 'neon_tribunal':
       return {
-        exposure: 0.62,
-        contrast: 1.17,
-        saturation: 1.18,
-        shadowTint: [0.91, 0.93, 1.12],
-        midTint: [1.05, 1.0, 0.92],
-        highlightTint: [1.08, 1.02, 0.91],
-        hazeColor: [0.72, 0.5, 0.24],
-        hazeStart: 16.0,
-        hazeDensity: 0.026,
-        hazeMax: 0.25,
+        exposure: 0.8,
+        contrast: 1.05,
+        saturation: 1.06,
+        shadowTint: [0.97, 0.97, 1.03],
+        midTint: [1.02, 1.0, 0.97],
+        highlightTint: [1.03, 1.01, 0.97],
+        hazeColor: [0.7, 0.54, 0.32],
+        hazeStart: 19.5,
+        hazeDensity: 0.022,
+        hazeMax: 0.24,
       };
 
     case 'bio_spire':
       return {
-        exposure: 0.78,
-        contrast: 1.15,
-        saturation: 1.16,
-        shadowTint: [0.84, 1.02, 1.1],
-        midTint: [0.94, 1.04, 1.03],
-        highlightTint: [0.98, 1.1, 1.06],
-        hazeColor: [0.05, 0.2, 0.22],
-        hazeStart: 13.0,
-        hazeDensity: 0.038,
-        hazeMax: 0.34,
+        exposure: 0.88,
+        contrast: 1.06,
+        saturation: 1.06,
+        shadowTint: [0.93, 1.01, 1.04],
+        midTint: [0.97, 1.02, 1.01],
+        highlightTint: [0.99, 1.04, 1.03],
+        hazeColor: [0.06, 0.22, 0.24],
+        hazeStart: 18.0,
+        hazeDensity: 0.03,
+        hazeMax: 0.3,
       };
 
     case 'chelminski_summit':
       return {
-        exposure: 0.61,
-        contrast: 1.18,
-        saturation: 1.2,
-        shadowTint: [0.93, 0.89, 1.18],
-        midTint: [1.05, 0.99, 0.96],
-        highlightTint: [1.1, 1.02, 0.9],
-        hazeColor: [0.62, 0.44, 0.28],
-        hazeStart: 15.5,
-        hazeDensity: 0.028,
-        hazeMax: 0.28,
+        exposure: 0.78,
+        contrast: 1.06,
+        saturation: 1.08,
+        shadowTint: [0.97, 0.95, 1.06],
+        midTint: [1.02, 1.0, 0.99],
+        highlightTint: [1.04, 1.01, 0.96],
+        hazeColor: [0.64, 0.48, 0.34],
+        hazeStart: 19.0,
+        hazeDensity: 0.024,
+        hazeMax: 0.26,
       };
 
     default:
@@ -480,6 +532,11 @@ export class AaaPipeline {
 
   private readonly uFinishDepthTex: THREE.IUniform<THREE.Texture | null>;
   private readonly uFinishHasDepth: THREE.IUniform<number>;
+  private readonly uFinishInvVP: THREE.IUniform<THREE.Matrix4>;
+  private readonly uFinishCameraPos: THREE.IUniform<THREE.Vector3>;
+  private readonly uFinishSunDir: THREE.IUniform<THREE.Vector3>;
+  private readonly uFogBaseHeight: THREE.IUniform<number>;
+  private readonly uFogHeightFalloff: THREE.IUniform<number>;
   private readonly uCameraNear: THREE.IUniform<number>;
   private readonly uCameraFar: THREE.IUniform<number>;
   private readonly uExposure: THREE.IUniform<number>;
@@ -591,27 +648,32 @@ export class AaaPipeline {
     );
     this.composer.addPass(this.historyBlitPass);
 
-    // 3. Subtle Physically Based HDR Bloom (high 1.65 threshold so ONLY flames, eyes, cores & VFX bloom!)
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.18, 0.28, 1.65);
+    // 3. Restrained Physically Based HDR Bloom (2.55 threshold so floors/bricks/faces have ZERO bloom haze!)
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.075, 0.22, 2.55);
     this.composer.addPass(this.bloomPass);
 
-    // 4. Cinematic ACES Filmic & Atmospheric Color Grading Finishing Pass
+    // 4. Cinematic ACES Filmic, SSAO & Distant Volumetric Fog Finishing Pass
     this.uFinishDepthTex = { value: this.depthTexture };
     this.uFinishHasDepth = { value: this.depthTexture !== null ? 1 : 0 };
+    this.uFinishInvVP = { value: new THREE.Matrix4() };
+    this.uFinishCameraPos = { value: new THREE.Vector3() };
+    this.uFinishSunDir = { value: new THREE.Vector3(-0.4, 0.72, 0.56).normalize() };
+    this.uFogBaseHeight = { value: -0.2 };
+    this.uFogHeightFalloff = { value: 0.14 };
     this.uCameraNear = { value: 0.1 };
     this.uCameraFar = { value: 260 };
-    this.uExposure = { value: 1.08 };
-    this.uContrast = { value: 1.07 };
-    this.uSaturation = { value: 1.13 };
+    this.uExposure = { value: 0.84 };
+    this.uContrast = { value: 1.05 };
+    this.uSaturation = { value: 1.06 };
     this.uShadowTint = { value: new THREE.Vector3(1, 1, 1) };
     this.uMidTint = { value: new THREE.Vector3(1, 1, 1) };
     this.uHighlightTint = { value: new THREE.Vector3(1, 1, 1) };
-    this.uHazeColor = { value: new THREE.Vector3(0.84, 0.58, 0.28) };
-    this.uHazeStart = { value: 12.5 };
-    this.uHazeDensity = { value: 0.036 };
-    this.uHazeMax = { value: 0.42 };
-    this.uChromaticAberration = { value: 0.00065 };
-    this.uGrainAmount = { value: 0.012 };
+    this.uHazeColor = { value: new THREE.Vector3(0.68, 0.5, 0.28) };
+    this.uHazeStart = { value: 18.5 };
+    this.uHazeDensity = { value: 0.024 };
+    this.uHazeMax = { value: 0.26 };
+    this.uChromaticAberration = { value: 0.00028 };
+    this.uGrainAmount = { value: 0.006 };
     this.uFinishTime = { value: 0 };
 
     const finishMaterial = new THREE.ShaderMaterial({
@@ -621,6 +683,10 @@ export class AaaPipeline {
       uniforms: {
         tDiffuse: { value: null },
         uDepthTex: this.uFinishDepthTex,
+        uTexelSize: this.uTexelSize,
+        uInvUnjitteredVP: this.uFinishInvVP,
+        uCameraPos: this.uFinishCameraPos,
+        uSunDir: this.uFinishSunDir,
         uHasDepth: this.uFinishHasDepth,
         uCameraNear: this.uCameraNear,
         uCameraFar: this.uCameraFar,
@@ -634,6 +700,8 @@ export class AaaPipeline {
         uHazeStart: this.uHazeStart,
         uHazeDensity: this.uHazeDensity,
         uHazeMax: this.uHazeMax,
+        uFogBaseHeight: this.uFogBaseHeight,
+        uFogHeightFalloff: this.uFogHeightFalloff,
         uChromaticAberration: this.uChromaticAberration,
         uGrainAmount: this.uGrainAmount,
         uTime: this.uFinishTime,
@@ -732,6 +800,8 @@ export class AaaPipeline {
     this.uInvCurrJitteredVP.value.copy(this.currJitteredVP).invert();
     this.uCurrUnjitteredVP.value.copy(this.currUnjitteredVP);
     this.uPrevUnjitteredVP.value.copy(this.prevUnjitteredVP);
+    this.uFinishInvVP.value.copy(this.currUnjitteredVP).invert();
+    this.uFinishCameraPos.value.copy(camera.position);
     this.uHasHistory.value = this.historyValid ? 1 : 0;
 
     // Normalize motion blur scale slightly toward 60Hz reference frame time

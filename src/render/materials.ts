@@ -19,6 +19,17 @@ export interface PbrTextureSet {
   readonly map: THREE.DataTexture;
   readonly normalMap: THREE.DataTexture;
   readonly roughnessMap: THREE.DataTexture;
+  readonly aoMap: THREE.DataTexture;
+}
+
+export interface SssFresnelOptions {
+  readonly sssColor?: number;
+  readonly sssStrength?: number;
+  readonly sssPower?: number;
+  readonly fresnelColor?: number;
+  readonly fresnelStrength?: number;
+  readonly fresnelPower?: number;
+  readonly sunDir?: readonly [number, number, number];
 }
 
 interface HdriSkyProfile {
@@ -152,97 +163,96 @@ function getHdriSkyProfile(theme: ArenaTheme): HdriSkyProfile {
   switch (theme) {
     case 'bronze_ruins':
       return {
-        zenith: [0.045, 0.19, 0.68],
-        midSky: [0.22, 0.52, 0.96],
-        horizon: [1.55, 1.02, 0.48],
-        groundNadir: [0.26, 0.15, 0.06],
-        groundBounce: [0.68, 0.42, 0.16],
+        zenith: [0.045, 0.19, 0.62],
+        midSky: [0.22, 0.48, 0.88],
+        horizon: [1.14, 0.78, 0.4],
+        groundNadir: [0.22, 0.14, 0.06],
+        groundBounce: [0.54, 0.34, 0.14],
         sunDir: [-0.39, 0.72, 0.57],
-        sunRadiance: [13.6, 11.1, 7.2],
+        sunRadiance: [8.4, 6.9, 4.6],
         sunCoreCos: 0.9962,
         coronaPower: 18.0,
-        coronaScale: 2.35,
-        cloudColor: [1.45, 1.28, 0.98],
-        cloudStrength: 0.68,
+        coronaScale: 1.35,
+        cloudColor: [1.12, 1.0, 0.82],
+        cloudStrength: 0.56,
         rimDir: [0.58, 0.36, -0.73],
-        rimRadiance: [1.35, 0.95, 1.65],
+        rimRadiance: [0.95, 0.72, 1.18],
         rimPower: 6.0,
       };
 
     case 'agrarian_turnpike':
       return {
-        zenith: [0.065, 0.042, 0.2],
-        midSky: [0.64, 0.22, 0.16],
-        horizon: [1.68, 0.78, 0.26],
-        groundNadir: [0.16, 0.1, 0.05],
-        groundBounce: [0.54, 0.32, 0.11],
+        zenith: [0.06, 0.04, 0.18],
+        midSky: [0.52, 0.2, 0.15],
+        horizon: [1.24, 0.6, 0.22],
+        groundNadir: [0.14, 0.09, 0.05],
+        groundBounce: [0.42, 0.26, 0.1],
         sunDir: [-0.46, 0.52, 0.72],
-        sunRadiance: [13.2, 7.8, 3.6],
+        sunRadiance: [8.2, 5.0, 2.4],
         sunCoreCos: 0.9958,
         coronaPower: 14.0,
-        coronaScale: 2.55,
-        cloudColor: [1.52, 0.96, 0.52],
-        cloudStrength: 0.58,
+        coronaScale: 1.45,
+        cloudColor: [1.16, 0.76, 0.44],
+        cloudStrength: 0.5,
         rimDir: [0.62, 0.34, -0.71],
-        rimRadiance: [1.05, 0.68, 1.28],
+        rimRadiance: [0.78, 0.54, 0.96],
         rimPower: 5.5,
       };
 
     case 'neon_tribunal':
       return {
-        zenith: [0.07, 0.27, 0.66],
-        midSky: [0.3, 0.62, 1.02],
-        horizon: [1.52, 1.12, 0.58],
-        groundNadir: [0.22, 0.14, 0.09],
-        groundBounce: [0.62, 0.41, 0.2],
+        zenith: [0.065, 0.24, 0.58],
+        midSky: [0.26, 0.54, 0.9],
+        horizon: [1.12, 0.86, 0.48],
+        groundNadir: [0.18, 0.12, 0.08],
+        groundBounce: [0.48, 0.33, 0.18],
         sunDir: [-0.41, 0.7, 0.58],
-        sunRadiance: [13.5, 11.6, 8.4],
+        sunRadiance: [8.3, 7.2, 5.2],
         sunCoreCos: 0.9964,
         coronaPower: 19.0,
-        coronaScale: 2.25,
-        cloudColor: [1.48, 1.36, 1.08],
-        cloudStrength: 0.62,
+        coronaScale: 1.3,
+        cloudColor: [1.12, 1.04, 0.86],
+        cloudStrength: 0.52,
         rimDir: [0.56, 0.4, -0.72],
-        rimRadiance: [1.25, 1.02, 1.48],
+        rimRadiance: [0.9, 0.74, 1.08],
         rimPower: 6.0,
       };
 
     case 'bio_spire':
       return {
-        zenith: [0.02, 0.085, 0.12],
-        midSky: [0.06, 0.26, 0.31],
-        horizon: [0.26, 0.74, 0.68],
-        groundNadir: [0.025, 0.065, 0.08],
-        groundBounce: [0.14, 0.42, 0.38],
+        zenith: [0.02, 0.08, 0.11],
+        midSky: [0.055, 0.22, 0.27],
+        horizon: [0.22, 0.58, 0.54],
+        groundNadir: [0.02, 0.055, 0.07],
+        groundBounce: [0.12, 0.34, 0.31],
         sunDir: [-0.38, 0.74, 0.55],
-        sunRadiance: [7.8, 10.6, 10.2],
+        sunRadiance: [5.0, 6.8, 6.6],
         sunCoreCos: 0.992,
         coronaPower: 10.0,
-        coronaScale: 1.85,
-        cloudColor: [0.38, 0.96, 0.84],
-        cloudStrength: 0.52,
-        // Bright rooftop steel & cyan-emerald laboratory rim bounce so wet steel & brass gleam
+        coronaScale: 1.1,
+        cloudColor: [0.32, 0.74, 0.66],
+        cloudStrength: 0.44,
         rimDir: [0.58, 0.42, -0.69],
-        rimRadiance: [3.2, 4.4, 4.8],
+        rimRadiance: [2.1, 2.9, 3.2],
         rimPower: 9.0,
       };
 
     case 'chelminski_summit':
       return {
-        zenith: [0.055, 0.052, 0.32],
-        midSky: [0.28, 0.18, 0.56],
-        horizon: [1.74, 1.24, 0.56],
-        groundNadir: [0.22, 0.16, 0.34],
-        groundBounce: [0.76, 0.58, 0.42],
+        zenith: [0.05, 0.05, 0.28],
+        midSky: [0.24, 0.16, 0.48],
+        horizon: [1.26, 0.92, 0.46],
+        groundNadir: [0.18, 0.14, 0.28],
+        groundBounce: [0.58, 0.44, 0.34],
         sunDir: [-0.38, 0.73, 0.57],
-        sunRadiance: [14.0, 11.9, 8.6],
+        sunRadiance: [8.7, 7.4, 5.4],
         sunCoreCos: 0.9964,
         coronaPower: 18.0,
-        coronaScale: 2.6,
-        cloudColor: [1.62, 1.42, 1.06],
-        cloudStrength: 0.82,
+        coronaScale: 1.48,
+        cloudColor: [1.18, 1.06, 0.84],
+        cloudStrength: 0.65,
         rimDir: [0.6, 0.35, -0.72],
-        rimRadiance: [1.65, 1.15, 2.25],
+        rimRadiance: [1.18, 0.84, 1.56],
         rimPower: 6.5,
       };
 
@@ -488,6 +498,50 @@ function buildSobelNormalTexture(heightField: Float32Array, normalStrength: numb
   return tex;
 }
 
+function buildCavityAoTexture(heightField: Float32Array): THREE.DataTexture {
+  const data = new Uint8Array(PBR_SIZE * PBR_SIZE * 4);
+  for (let y = 0; y < PBR_SIZE; y += 1) {
+    const ym1 = (y - 1) & PBR_MASK;
+    const yp1 = (y + 1) & PBR_MASK;
+    for (let x = 0; x < PBR_SIZE; x += 1) {
+      const xm1 = (x - 1) & PBR_MASK;
+      const xp1 = (x + 1) & PBR_MASK;
+      const c = heightField[y * PBR_SIZE + x] ?? 0.5;
+      const avg =
+        ((heightField[ym1 * PBR_SIZE + xm1] ?? c) +
+          (heightField[ym1 * PBR_SIZE + x] ?? c) +
+          (heightField[ym1 * PBR_SIZE + xp1] ?? c) +
+          (heightField[y * PBR_SIZE + xm1] ?? c) +
+          (heightField[y * PBR_SIZE + xp1] ?? c) +
+          (heightField[yp1 * PBR_SIZE + xm1] ?? c) +
+          (heightField[yp1 * PBR_SIZE + x] ?? c) +
+          (heightField[yp1 * PBR_SIZE + xp1] ?? c)) /
+        8;
+      // Crevices lower than local neighborhood darken cleanly; mortar joints deepen further
+      const cavity = clamp01(Math.max(0, avg - c) * 2.8);
+      const heightShade = lerp(0.56, 1.0, smoothstep(0.08, 0.68, c));
+      const ao = clamp01(lerp(1.0, 0.38, cavity) * heightShade);
+      const b = clampByte(ao * 255);
+      const idx = (y * PBR_SIZE + x) * 4;
+      data[idx] = b;
+      data[idx + 1] = b;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, PBR_SIZE, PBR_SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.channel = 0;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function finalizePbrSet(
   albedo: Uint8Array,
   heightField: Float32Array,
@@ -505,6 +559,7 @@ function finalizePbrSet(
   map.needsUpdate = true;
 
   const normalMap = buildSobelNormalTexture(heightField, normalStrength);
+  const aoMap = buildCavityAoTexture(heightField);
 
   const roughnessMap = new THREE.DataTexture(
     roughness,
@@ -522,7 +577,66 @@ function finalizePbrSet(
   roughnessMap.anisotropy = 4;
   roughnessMap.needsUpdate = true;
 
-  return { map, normalMap, roughnessMap };
+  return { map, normalMap, roughnessMap, aoMap };
+}
+
+export function enhanceMaterialSssFresnel(
+  mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+  opts: SssFresnelOptions,
+): void {
+  const sssCol = new THREE.Color(opts.sssColor ?? 0xffe0a0);
+  const sssStrength = opts.sssStrength ?? 0;
+  const sssPower = opts.sssPower ?? 3.0;
+  const fresnelCol = new THREE.Color(opts.fresnelColor ?? 0xcce4ff);
+  const fresnelStrength = opts.fresnelStrength ?? 0;
+  const fresnelPower = opts.fresnelPower ?? 4.0;
+  const sd = opts.sunDir ?? [-0.4, 0.72, 0.56];
+  const sunVec = new THREE.Vector3(sd[0], sd[1], sd[2]).normalize();
+  const cacheKey = `sss_${sssStrength.toFixed(2)}_fr_${fresnelStrength.toFixed(2)}`;
+
+  mat.customProgramCacheKey = () => cacheKey;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms['uSssColor'] = { value: sssCol };
+    shader.uniforms['uSssStrength'] = { value: sssStrength };
+    shader.uniforms['uSssPower'] = { value: sssPower };
+    shader.uniforms['uSssSunDir'] = { value: sunVec };
+    shader.uniforms['uFresnelColor'] = { value: fresnelCol };
+    shader.uniforms['uFresnelStrength'] = { value: fresnelStrength };
+    shader.uniforms['uFresnelPower'] = { value: fresnelPower };
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec3 uSssColor;
+uniform float uSssStrength;
+uniform float uSssPower;
+uniform vec3 uSssSunDir;
+uniform vec3 uFresnelColor;
+uniform float uFresnelStrength;
+uniform float uFresnelPower;`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+{
+  vec3 vDir = normalize(vViewPosition);
+  vec3 nDir = normalize(normal);
+  if (uFresnelStrength > 0.001) {
+    float rim = pow(1.0 - clamp(dot(nDir, vDir), 0.0, 1.0), uFresnelPower);
+    reflectedLight.indirectSpecular += uFresnelColor * min(0.32, rim * uFresnelStrength);
+  }
+  if (uSssStrength > 0.001) {
+    vec3 viewSun = normalize((viewMatrix * vec4(uSssSunDir, 0.0)).xyz);
+    vec3 sssHalf = normalize(viewSun + nDir * 0.45);
+    float sssDot = pow(clamp(dot(vDir, -sssHalf), 0.0, 1.0), uSssPower);
+    float wrapDiff = clamp(dot(nDir, viewSun) * 0.5 + 0.5, 0.0, 1.0);
+    reflectedLight.indirectDiffuse += uSssColor * min(0.35, (sssDot * 0.72 + wrapDiff * 0.28) * uSssStrength);
+  }
+}`,
+      );
+  };
+  mat.needsUpdate = true;
 }
 
 function brickCourseMetrics(
@@ -603,8 +717,8 @@ function generatePbrTextureSet(kind: PbrKind): PbrTextureSet {
           g = lerp(68, stoneG, course.faceMask);
           b = lerp(38, stoneB, course.faceMask);
           h = course.bevel * 0.78 + grain * 0.18 - pitting * 0.16;
-          // Sun-burnished stone edges gleam slightly while mortar & pits stay matte
-          rough = lerp(0.95, 0.74 - course.edgeWear * 0.24 + pitting * 0.16, course.faceMask);
+          // Sun-burnished stone edges gleam gently while mortar & pits stay matte
+          rough = lerp(0.96, 0.84 - course.edgeWear * 0.14 + pitting * 0.1, course.faceMask);
           break;
         }
 
@@ -621,7 +735,7 @@ function generatePbrTextureSet(kind: PbrKind): PbrTextureSet {
           g = 158 + (ripple - 0.5) * 24 + (fineSand - 0.5) * 14 - pebbleBump * 20;
           b = 82 + (ripple - 0.5) * 14 + (fineSand - 0.5) * 10 - pebbleBump * 12;
           h = ripple * 0.52 + fineSand * 0.2 + pebbleBump * 0.34;
-          rough = 0.84 - ripple * 0.16 - micaSparkle * 0.48 - pebbleBump * 0.18;
+          rough = 0.92 - ripple * 0.1 - micaSparkle * 0.26 - pebbleBump * 0.12;
           break;
         }
 
@@ -638,7 +752,7 @@ function generatePbrTextureSet(kind: PbrKind): PbrTextureSet {
           g = baseTone + 2;
           b = baseTone + 7;
           h = agg * 0.58 + (1 - dampTar) * 0.18 - crackMask * 0.55;
-          rough = lerp(0.88 - agg * 0.12, 0.26, dampTar);
+          rough = lerp(0.92 - agg * 0.08, 0.42, dampTar);
           break;
         }
 
@@ -657,7 +771,7 @@ function generatePbrTextureSet(kind: PbrKind): PbrTextureSet {
           g = lerp(172, brickG, course.faceMask);
           b = lerp(158, brickB, course.faceMask);
           h = course.bevel * 0.82 + clayNoise * 0.18;
-          rough = lerp(0.94, 0.68 - course.edgeWear * 0.18 + (clayNoise - 0.5) * 0.14, course.faceMask);
+          rough = lerp(0.96, 0.82 - course.edgeWear * 0.12 + (clayNoise - 0.5) * 0.1, course.faceMask);
           break;
         }
 
@@ -717,7 +831,7 @@ function generatePbrTextureSet(kind: PbrKind): PbrTextureSet {
           g = lerp(154, mg, slab.faceMask);
           b = lerp(142, mb, slab.faceMask);
           h = slab.bevel * 0.86 - darkVein * 0.08 + goldVein * 0.06;
-          rough = lerp(0.62, 0.16 + darkVein * 0.14 - goldVein * 0.06 + warp * 0.08, slab.faceMask);
+          rough = lerp(0.76, 0.34 + darkVein * 0.14 - goldVein * 0.06 + warp * 0.08, slab.faceMask);
           break;
         }
 
@@ -787,7 +901,7 @@ function generatePbrTextureSet(kind: PbrKind): PbrTextureSet {
           g = lerp(26, tg, course.faceMask);
           b = lerp(18, tb, course.faceMask);
           h = course.bevel * 0.84 + pitted * 0.16 - chip * 0.22;
-          rough = lerp(0.95, 0.72 - course.edgeWear * 0.2 + chip * 0.16, course.faceMask);
+          rough = lerp(0.96, 0.84 - course.edgeWear * 0.12 + chip * 0.1, course.faceMask);
           break;
         }
 

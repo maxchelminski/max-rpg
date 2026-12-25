@@ -107,8 +107,8 @@ const SPRITE_RIM_FRAG = /* glsl */ `
 
     // Sunlit warm amber rim on upper-left (-X/+Y) vs cool sky-cerulean fill rim on lower-right
     float sunAlign = clamp((1.0 - vUv.x) * 0.65 + vUv.y * 0.45, 0.0, 1.0);
-    vec3 coolRim = vec3(0.30, 0.48, 0.82);
-    vec3 warmRim = vec3(0.86, 0.64, 0.30);
+    vec3 coolRim = vec3(0.20, 0.31, 0.53);
+    vec3 warmRim = vec3(0.56, 0.42, 0.20);
     vec3 rimCol = mix(coolRim, warmRim, smoothstep(0.25, 0.82, sunAlign));
     gl_FragColor = vec4(rimCol, alpha);
   }
@@ -1053,7 +1053,7 @@ export function createSpriteRig(
   root.add(billboard);
 
   // Portrait plane (toneMapped + restrained base tint so real human faces look naturally lit and NEVER bloom!)
-  const PORTRAIT_BASE_TINT = 0xeee9e2;
+  const PORTRAIT_BASE_TINT = 0xf5f2ee;
   const portraitTex = getOrLoadPortraitCardTexture(spec.fallbackPortrait);
   const portraitMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -1061,9 +1061,9 @@ export function createSpriteRig(
       color: PORTRAIT_BASE_TINT,
       transparent: true,
       alphaTest: 0.08,
-      roughness: 0.72,
-      metalness: 0.03,
-      envMapIntensity: 0.32,
+      roughness: 0.86,
+      metalness: 0.0,
+      envMapIntensity: 0.2,
       toneMapped: true,
       side: THREE.DoubleSide,
     }),
@@ -1074,7 +1074,7 @@ export function createSpriteRig(
 
   // Subtle warm/cool environmental rim contour matching the arena sun/sky direction
   const uRimMap: THREE.IUniform<THREE.Texture> = { value: portraitTex };
-  const uRimOpacity: THREE.IUniform<number> = { value: 0.52 };
+  const uRimOpacity: THREE.IUniform<number> = { value: 0.16 };
   const rimMat = trackMat(
     new THREE.ShaderMaterial({
       vertexShader: SOFT_AURA_VERT,
@@ -1310,8 +1310,10 @@ export function createSpriteRig(
         const dims = getTextureDimensions(nextTex);
         const w = dims !== null ? dims.w : cardW;
         const h = dims !== null ? dims.h : cardH;
-        const spriteH = 2.42 * scale;
-        const spriteW = Math.min(spriteH * 1.45, Math.max(spriteH * 0.35, spriteH * (w / h)));
+        const isMounted = spec.spriteId === 'ayako';
+        const spriteH = (isMounted ? 2.76 : 2.42) * scale;
+        const maxAspect = isMounted ? 1.85 : 1.45;
+        const spriteW = Math.min(spriteH * maxAspect, Math.max(spriteH * 0.35, spriteH * (w / h)));
         const sx = (spriteW / cardW) * (team === 'enemy' ? -1 : 1);
         const sy = spriteH / cardH;
         portraitPlane.scale.set(sx, sy, 1);

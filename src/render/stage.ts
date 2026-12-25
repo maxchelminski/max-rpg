@@ -6,6 +6,8 @@ import {
   type BattleState,
   type Combatant,
   type ElementType,
+  type EnemyId,
+  type MeshSpec,
   type MoveDef,
   type UnitId,
   assertNever,
@@ -14,15 +16,17 @@ import {
   type PbrKind,
   addContactShadow,
   buildArenaHdri,
+  enhanceMaterialSssFresnel,
   getPbrMaterialTextures,
 } from './materials';
 import { type ModelRig, createModelRig } from './models';
 import { AaaPipeline } from './pipeline';
 import { type SpriteRig, createSpriteRig } from './sprites';
 import { VfxSystem } from './vfx';
+import { type ReflectingWaterHandle, createReflectingWaterPool } from './water';
 
 type UnitRig = ModelRig | SpriteRig;
-type CameraMode = 'title' | 'map' | 'overview' | 'victory';
+type CameraMode = 'title' | 'map' | 'overview' | 'victory' | 'gallery' | 'model_closeup';
 
 interface AnimatedBrazier {
   readonly light: THREE.PointLight;
@@ -73,6 +77,7 @@ interface BuiltArena {
   readonly cloudBands: readonly CloudBand[];
   readonly risingBubbles: readonly RisingBubble[];
   readonly ambientParticles: AmbientParticleField;
+  readonly waters: readonly ReflectingWaterHandle[];
   readonly geometries: readonly THREE.BufferGeometry[];
   readonly materials: readonly THREE.Material[];
   readonly textures: readonly THREE.Texture[];
@@ -234,8 +239,8 @@ const FLAME_FRAG = /* glsl */ `
     float dist = abs(x + sway) / max(0.08, width);
     float mask = (1.0 - smoothstep(0.35, 1.0, dist)) * smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.68, 1.0, y));
     if (mask < 0.02) discard;
-    vec3 col = mix(uOuterColor, uCoreColor, (1.0 - dist * 0.75) * (1.0 - y * 0.45)) * 2.35;
-    gl_FragColor = vec4(col, mask * 0.95);
+    vec3 col = mix(uOuterColor, uCoreColor, (1.0 - dist * 0.75) * (1.0 - y * 0.45)) * 1.42;
+    gl_FragColor = vec4(col, mask * 0.92);
   }
 `;
 
@@ -245,31 +250,31 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
       return {
         skyTop: 0x1e5fd4,
         skyMid: 0x5699ee,
-        skyHorizon: 0xfae6be,
-        cloudColor: 0xf8fafc,
-        cloudAmount: 0.88,
-        fogColor: 0xe2be80,
-        fogDensity: 0.0095,
+        skyHorizon: 0xf5dfb6,
+        cloudColor: 0xf5f7fa,
+        cloudAmount: 0.78,
+        fogColor: 0xdcb97e,
+        fogDensity: 0.0075,
         hemiSky: 0x93c5fd,
-        hemiGround: 0xd99b38,
-        sunColor: 0xfff3d1,
-        sunIntensity: 1.95,
+        hemiGround: 0xc9923a,
+        sunColor: 0xfff0cc,
+        sunIntensity: 1.42,
         flameCore: 0xfff3b0,
         flameOuter: 0xff5e00,
       };
     case 'agrarian_turnpike':
       return {
         skyTop: 0x241942,
-        skyMid: 0xc25934,
-        skyHorizon: 0xf8be72,
-        cloudColor: 0xfde2b8,
-        cloudAmount: 0.72,
-        fogColor: 0xd68b4e,
-        fogDensity: 0.0125,
+        skyMid: 0xb65432,
+        skyHorizon: 0xf0b56e,
+        cloudColor: 0xf4dbb4,
+        cloudAmount: 0.65,
+        fogColor: 0xca844a,
+        fogDensity: 0.0095,
         hemiSky: 0xfdba74,
-        hemiGround: 0x855c2c,
-        sunColor: 0xffc078,
-        sunIntensity: 1.85,
+        hemiGround: 0x7a5429,
+        sunColor: 0xffbe76,
+        sunIntensity: 1.38,
         flameCore: 0xffe89e,
         flameOuter: 0xf97316,
       };
@@ -277,15 +282,15 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
       return {
         skyTop: 0x2a69ac,
         skyMid: 0x6ca9e8,
-        skyHorizon: 0xfde2a6,
-        cloudColor: 0xfff8eb,
-        cloudAmount: 0.78,
-        fogColor: 0xe6be7e,
-        fogDensity: 0.0082,
-        hemiSky: 0xfff1d2,
-        hemiGround: 0xb68449,
-        sunColor: 0xffe6b0,
-        sunIntensity: 1.95,
+        skyHorizon: 0xf5daa2,
+        cloudColor: 0xf8f3e8,
+        cloudAmount: 0.7,
+        fogColor: 0xdec089,
+        fogDensity: 0.0068,
+        hemiSky: 0xf6ebd4,
+        hemiGround: 0xa47b49,
+        sunColor: 0xffe4ad,
+        sunIntensity: 1.4,
         flameCore: 0xfff3b0,
         flameOuter: 0xf59e0b,
       };
@@ -293,31 +298,31 @@ function getPalette(theme: ArenaTheme): ArenaPalette {
       return {
         skyTop: 0x06141a,
         skyMid: 0x0f353e,
-        skyHorizon: 0x286b66,
-        cloudColor: 0x6ee7b7,
-        cloudAmount: 0.46,
-        fogColor: 0x102e34,
-        fogDensity: 0.0145,
+        skyHorizon: 0x24625e,
+        cloudColor: 0x5eead4,
+        cloudAmount: 0.42,
+        fogColor: 0x0e2a30,
+        fogDensity: 0.011,
         hemiSky: 0x5eead4,
         hemiGround: 0x0f292e,
-        sunColor: 0xccfbf1,
-        sunIntensity: 1.55,
+        sunColor: 0xc2f5eb,
+        sunIntensity: 1.28,
         flameCore: 0xd1fae5,
         flameOuter: 0x10b981,
       };
     case 'chelminski_summit':
       return {
         skyTop: 0x1b1954,
-        skyMid: 0x5b3b8c,
-        skyHorizon: 0xfce08b,
-        cloudColor: 0xfff8dc,
-        cloudAmount: 1.0,
-        fogColor: 0xd1a36b,
-        fogDensity: 0.0088,
-        hemiSky: 0xe9d5ff,
-        hemiGround: 0xb8813d,
-        sunColor: 0xffebc2,
-        sunIntensity: 2.05,
+        skyMid: 0x543884,
+        skyHorizon: 0xf4d88c,
+        cloudColor: 0xf8f1dc,
+        cloudAmount: 0.9,
+        fogColor: 0xc79c68,
+        fogDensity: 0.0072,
+        hemiSky: 0xe2d4f5,
+        hemiGround: 0xa6773a,
+        sunColor: 0xffe7be,
+        sunIntensity: 1.48,
         flameCore: 0xfef08a,
         flameOuter: 0x9333ea,
       };
@@ -1227,26 +1232,27 @@ export class StageRenderer {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = 0.48;
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 260);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
 
-    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0xd99b38, 0.4);
-    this.sunLight = new THREE.DirectionalLight(0xfff3d1, 2.35);
+    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0xc9923a, 0.56);
+    this.sunLight = new THREE.DirectionalLight(0xfff0cc, 1.42);
     this.sunLight.position.set(-7, 13, 8);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 36;
-    this.sunLight.shadow.camera.left = -9.2;
-    this.sunLight.shadow.camera.right = 9.2;
-    this.sunLight.shadow.camera.top = 9.2;
-    this.sunLight.shadow.camera.bottom = -9.2;
-    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.camera.far = 42;
+    this.sunLight.shadow.camera.left = -12.5;
+    this.sunLight.shadow.camera.right = 12.5;
+    this.sunLight.shadow.camera.top = 12.5;
+    this.sunLight.shadow.camera.bottom = -12.5;
+    this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.radius = 3.5;
 
-    this.rimLight = new THREE.DirectionalLight(0xc4b5fd, 0.68);
+    this.rimLight = new THREE.DirectionalLight(0xc4b5fd, 0.42);
     this.rimLight.position.set(8, 5, -9);
 
     this.scene.add(this.hemiLight, this.sunLight, this.rimLight);
@@ -1325,10 +1331,80 @@ export class StageRenderer {
 
     const built = this.buildArenaGeometry(theme, pal);
     this.scene.environment = built.envMap;
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = 0.48;
     this.arenaRoot.add(built.group);
     this.currentArena = built;
     this.pipeline.setArenaGrade(theme);
+    this.pipeline.resetHistory();
+    this.renderSingleFrameIfPaused();
+  }
+
+  public showModelGallery(modelIds: readonly string[], closeup = false): void {
+    this.setArena('neon_tribunal');
+
+    for (const [, rig] of this.units.entries()) {
+      this.unitsRoot.remove(rig.root);
+      rig.dispose();
+    }
+    this.units.clear();
+    this.unitStatuses.clear();
+
+    const modelMap = new Map<string, EnemyId>([
+      ['iron_ivan', 'iron_ivan'],
+      ['fandom_amalgam', 'fandom_amalgam'],
+      ['debate_chimera', 'debate_chimera'],
+      ['bio_homunculus', 'bio_homunculus'],
+      ['moral_vector', 'moral_vector'],
+      ['brick_golem', 'brick_golem'],
+      ['cvs_construct', 'cvs_construct'],
+      ['tribunal_drone', 'tribunal_drone'],
+      ['bronze_slime', 'bronze_slime'],
+      ['doomscroll_wisp', 'doomscroll_wisp'],
+      ['spite_imp', 'spite_imp'],
+    ]);
+
+    const validIds: EnemyId[] = [];
+    for (const rawId of modelIds) {
+      const mapped = modelMap.get(rawId);
+      if (mapped !== undefined) {
+        validIds.push(mapped);
+      }
+    }
+
+    const count = Math.max(1, validIds.length);
+    for (let i = 0; i < validIds.length; i += 1) {
+      const modelId = validIds[i];
+      if (modelId === undefined) continue;
+      const spec: Extract<MeshSpec, { readonly kind: 'model' }> = {
+        kind: 'model',
+        modelId,
+        glbPath: '',
+        color: 0xffffff,
+      };
+      const rig = createModelRig(spec, closeup);
+      const x = closeup ? 0 : (i - (count - 1) * 0.5) * 2.25;
+      const z = closeup ? 0 : Math.abs(i - (count - 1) * 0.5) * 0.35 - 0.3;
+      const pos = new THREE.Vector3(x, 0, z);
+      rig.setHome(pos, closeup ? 0.35 : Math.atan2(-x * 0.14, 1));
+      rig.setAlive(true);
+      this.unitsRoot.add(rig.root);
+      this.units.set(modelId, rig);
+    }
+
+    this.cameraMode = closeup ? 'model_closeup' : 'gallery';
+    if (closeup) {
+      this.camPos.set(0.65, 2.65, 8.6);
+      this.camLook.set(0, 1.95, 0);
+      this.camTargetPos.copy(this.camPos);
+      this.camTargetLook.copy(this.camLook);
+    } else {
+      this.camPos.set(0, 3.25, 13.0);
+      this.camLook.set(0, 1.5, -0.3);
+      this.camTargetPos.copy(this.camPos);
+      this.camTargetLook.copy(this.camLook);
+    }
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
     this.pipeline.resetHistory();
     this.renderSingleFrameIfPaused();
   }
@@ -2018,6 +2094,16 @@ export class StageRenderer {
         this.camTargetLook.set(-2.35, 1.15, 1.55);
         break;
       }
+      case 'gallery': {
+        this.camTargetPos.set(Math.sin(t * 0.25) * 0.6, 3.25, 13.0);
+        this.camTargetLook.set(0, 1.5, -0.3);
+        break;
+      }
+      case 'model_closeup': {
+        this.camTargetPos.set(Math.sin(t * 0.35) * 1.4, 2.65, 8.6);
+        this.camTargetLook.set(0, 1.95, 0);
+        break;
+      }
       default:
         assertNever(this.cameraMode);
     }
@@ -2076,6 +2162,10 @@ export class StageRenderer {
       bub.mesh.position.y = bub.baseY + cycle * bub.spanY;
       const popScale = Math.sin(cycle * Math.PI);
       bub.mesh.scale.setScalar(0.55 + popScale * 0.65);
+    }
+
+    for (const water of arena.waters) {
+      water.update(elapsed);
     }
 
     this.updateAmbientParticles(arena.ambientParticles, elapsed);
@@ -2146,6 +2236,9 @@ export class StageRenderer {
       this.scene.environment = null;
     }
     this.arenaRoot.remove(arena.group);
+    for (const water of arena.waters) {
+      water.dispose();
+    }
     for (const g of arena.geometries) {
       g.dispose();
     }
@@ -2167,6 +2260,12 @@ export class StageRenderer {
     const rotatingProps: RotatingProp[] = [];
     const cloudBands: CloudBand[] = [];
     const risingBubbles: RisingBubble[] = [];
+    const waters: ReflectingWaterHandle[] = [];
+
+    const addWater = (water: ReflectingWaterHandle): void => {
+      waters.push(water);
+      group.add(water.group);
+    };
 
     const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
       geometries.push(g);
@@ -2235,11 +2334,13 @@ export class StageRenderer {
         normalMap: daisPbr.normalMap,
         normalScale: new THREE.Vector2(0.88, 0.88),
         roughnessMap: daisPbr.roughnessMap,
-        roughness: theme === 'bio_spire' ? 0.24 : theme === 'chelminski_summit' ? 0.34 : 0.72,
-        metalness: theme === 'bio_spire' ? 0.78 : 0.08,
-        clearcoat: theme === 'bio_spire' ? 0.86 : theme === 'chelminski_summit' ? 0.62 : 0.2,
-        clearcoatRoughness: theme === 'bio_spire' ? 0.1 : 0.26,
-        envMapIntensity: 1.4,
+        aoMap: daisPbr.aoMap,
+        aoMapIntensity: 0.72,
+        roughness: theme === 'bio_spire' ? 0.34 : theme === 'chelminski_summit' ? 0.46 : 0.82,
+        metalness: theme === 'bio_spire' ? 0.65 : 0.06,
+        clearcoat: theme === 'bio_spire' ? 0.65 : theme === 'chelminski_summit' ? 0.38 : 0.08,
+        clearcoatRoughness: theme === 'bio_spire' ? 0.14 : 0.32,
+        envMapIntensity: 0.78,
       }),
     );
     const daisFloor = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(6.8, 56)), daisFloorMat);
@@ -2268,10 +2369,12 @@ export class StageRenderer {
         normalMap: daisPbr.normalMap,
         normalScale: new THREE.Vector2(1.08, 1.08),
         roughnessMap: daisPbr.roughnessMap,
-        roughness: theme === 'bio_spire' ? 0.28 : 0.8,
-        metalness: theme === 'bio_spire' ? 0.78 : 0.08,
-        clearcoat: theme === 'bio_spire' ? 0.72 : 0.14,
-        envMapIntensity: 1.28,
+        aoMap: daisPbr.aoMap,
+        aoMapIntensity: 0.72,
+        roughness: theme === 'bio_spire' ? 0.36 : 0.86,
+        metalness: theme === 'bio_spire' ? 0.68 : 0.06,
+        clearcoat: theme === 'bio_spire' ? 0.55 : 0.08,
+        envMapIntensity: 0.75,
       }),
     );
     const daisTrimMat = trackMat(
@@ -2331,11 +2434,13 @@ export class StageRenderer {
         normalMap: terrainPbr.normalMap,
         normalScale: new THREE.Vector2(1.12, 1.12),
         roughnessMap: terrainPbr.roughnessMap,
-        roughness: theme === 'bio_spire' ? 0.32 : 0.86,
-        metalness: theme === 'bio_spire' ? 0.62 : 0.04,
-        clearcoat: theme === 'bio_spire' ? 0.72 : 0.0,
-        clearcoatRoughness: 0.16,
-        envMapIntensity: 1.18,
+        aoMap: terrainPbr.aoMap,
+        aoMapIntensity: 0.72,
+        roughness: theme === 'bio_spire' ? 0.38 : 0.9,
+        metalness: theme === 'bio_spire' ? 0.55 : 0.03,
+        clearcoat: theme === 'bio_spire' ? 0.52 : 0.0,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 0.72,
       }),
     );
     const sculptedTerrain = new THREE.Mesh(
@@ -2447,13 +2552,24 @@ export class StageRenderer {
       const bandGroup = new THREE.Group();
       bandGroup.position.y = baseY;
       const cloudMat = trackMat(
-        new THREE.MeshLambertMaterial({
+        new THREE.MeshStandardMaterial({
           color: colorHex,
+          roughness: 0.92,
+          metalness: 0.0,
           transparent: true,
           opacity,
           depthWrite: false,
+          envMapIntensity: 0.45,
         }),
       );
+      enhanceMaterialSssFresnel(cloudMat, {
+        sssColor: colorHex,
+        sssStrength: 0.28,
+        sssPower: 2.6,
+        fresnelColor: 0xffffff,
+        fresnelStrength: 0.14,
+        fresnelPower: 3.4,
+      });
       const puffGeo = trackGeo(new THREE.DodecahedronGeometry(1.0, 1));
 
       for (let c = 0; c < clusterCount; c += 1) {
@@ -2731,8 +2847,22 @@ export class StageRenderer {
           group.add(mGroup);
         }
 
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.RingGeometry(6.8, 9.6, 48),
+            position: [0, -0.22, 0],
+            mirrorTint: 0x6ea8b0,
+            deepColor: 0x155e63,
+            shallowColor: 0x3ba39e,
+            opacity: 0.56,
+            waveSpeed: 0.55,
+            waveScale: 0.75,
+            foamStrength: 0.38,
+          }),
+        );
+
         addCloudRing(38, 11.5, 12, 2.4, 0xfff7ed, 0.45, 0.014);
-        addGodRayShafts(0xffdca0, 0.2, [
+        addGodRayShafts(0xffdca0, 0.09, [
           [-5.6, 6.2, -9.4, 4.6, 15.5, 0.12],
           [-1.2, 6.6, -10.2, 5.2, 16.5, -0.06],
           [3.6, 5.8, -9.6, 4.2, 14.8, -0.18],
@@ -2995,10 +3125,37 @@ export class StageRenderer {
         kolkhozGroup.add(starMast, redStar);
         group.add(kolkhozGroup);
 
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.PlaneGeometry(5.6, 3.2),
+            position: [-9.2, -0.01, -1.6],
+            mirrorTint: 0x8f8272,
+            deepColor: 0x262930,
+            shallowColor: 0x5c5346,
+            opacity: 0.44,
+            waveSpeed: 0.45,
+            waveScale: 1.1,
+            foamStrength: 0.16,
+          }),
+        );
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.PlaneGeometry(5.2, 2.8),
+            position: [9.2, -0.01, -1.2],
+            mirrorTint: 0x8f8272,
+            deepColor: 0x262930,
+            shallowColor: 0x5c5346,
+            opacity: 0.44,
+            waveSpeed: 0.42,
+            waveScale: 1.15,
+            foamStrength: 0.16,
+          }),
+        );
+
         // Drifting golden-hour dusk haze bands + Sunset Volumetric God-Ray Shafts
         addCloudRing(24, 1.6, 14, 1.9, 0xfcd39b, 0.24, 0.018);
         addCloudRing(38, 8.5, 10, 2.5, 0xfdba74, 0.32, -0.012);
-        addGodRayShafts(0xffb563, 0.22, [
+        addGodRayShafts(0xffb563, 0.1, [
           [-6.4, 5.8, -8.8, 5.0, 15.8, 0.14],
           [-0.8, 6.2, -11.4, 5.6, 16.8, -0.04],
           [5.2, 5.6, -13.2, 4.8, 15.4, -0.16],
@@ -3153,28 +3310,44 @@ export class StageRenderer {
         );
         const ginkgoGoldBrightMat = trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0xfacc15,
-            emissive: 0xa16207,
-            emissiveIntensity: 0.26,
+            color: 0xeab308,
+            emissive: 0x713f12,
+            emissiveIntensity: 0.14,
             normalMap: foliagePbr.normalMap,
             normalScale: new THREE.Vector2(1.15, 1.15),
             roughnessMap: foliagePbr.roughnessMap,
-            roughness: 0.64,
-            envMapIntensity: 1.22,
+            roughness: 0.72,
+            envMapIntensity: 0.85,
           }),
         );
+        enhanceMaterialSssFresnel(ginkgoGoldBrightMat, {
+          sssColor: 0xfde047,
+          sssStrength: 0.34,
+          sssPower: 2.8,
+          fresnelColor: 0xfef08a,
+          fresnelStrength: 0.16,
+          fresnelPower: 3.6,
+        });
         const ginkgoGoldDeepMat = trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0xeab308,
-            emissive: 0x854d0e,
-            emissiveIntensity: 0.2,
+            color: 0xca8a04,
+            emissive: 0x713f12,
+            emissiveIntensity: 0.1,
             normalMap: foliagePbr.normalMap,
             normalScale: new THREE.Vector2(1.15, 1.15),
             roughnessMap: foliagePbr.roughnessMap,
-            roughness: 0.68,
-            envMapIntensity: 1.18,
+            roughness: 0.76,
+            envMapIntensity: 0.8,
           }),
         );
+        enhanceMaterialSssFresnel(ginkgoGoldDeepMat, {
+          sssColor: 0xf59e0b,
+          sssStrength: 0.28,
+          sssPower: 2.8,
+          fresnelColor: 0xfde68a,
+          fresnelStrength: 0.12,
+          fresnelPower: 3.8,
+        });
         const castIronMat = trackMat(
           new THREE.MeshPhysicalMaterial({
             color: 0x232a31,
@@ -3604,8 +3777,23 @@ export class StageRenderer {
           group.add(warmLampLight);
         }
 
+        // Sanshiro Pond reflecting water edge beside the golden ginkgo trees
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.CircleGeometry(4.4, 36),
+            position: [8.4, -0.14, -4.6],
+            mirrorTint: 0x6a9a86,
+            deepColor: 0x164236,
+            shallowColor: 0x3f7a61,
+            opacity: 0.52,
+            waveSpeed: 0.48,
+            waveScale: 0.9,
+            foamStrength: 0.24,
+          }),
+        );
+
         addCloudRing(36, 11.4, 12, 2.5, 0xfff8eb, 0.46, 0.012);
-        addGodRayShafts(0xffe4a3, 0.21, [
+        addGodRayShafts(0xffe4a3, 0.095, [
           [-5.4, 5.8, -8.2, 4.4, 15.2, 0.16],
           [-0.4, 6.5, -10.6, 5.0, 16.4, -0.05],
           [4.8, 5.9, -8.8, 4.2, 14.8, -0.18],
@@ -3649,10 +3837,18 @@ export class StageRenderer {
           new THREE.MeshStandardMaterial({
             color: 0x34d399,
             emissive: 0x10b981,
-            emissiveIntensity: 2.65,
-            roughness: 0.15,
+            emissiveIntensity: 1.55,
+            roughness: 0.2,
           }),
         );
+        enhanceMaterialSssFresnel(emeraldBioMat, {
+          sssColor: 0x6ee7b7,
+          sssStrength: 0.35,
+          sssPower: 2.2,
+          fresnelColor: 0xa7f3d0,
+          fresnelStrength: 0.24,
+          fresnelPower: 3.0,
+        });
         const cyanHoloMat = trackMat(
           new THREE.MeshStandardMaterial({
             color: 0x38bdf8,
@@ -3814,6 +4010,33 @@ export class StageRenderer {
           gantryGroup.add(tower);
         }
         group.add(gantryGroup);
+
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.PlaneGeometry(4.4, 3.0),
+            position: [-8.2, -0.12, -3.2],
+            mirrorTint: 0x5ea89e,
+            deepColor: 0x0a2e30,
+            shallowColor: 0x1b6661,
+            opacity: 0.56,
+            waveSpeed: 0.72,
+            waveScale: 1.05,
+            foamStrength: 0.26,
+          }),
+        );
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.PlaneGeometry(4.4, 3.0),
+            position: [8.4, -0.12, -3.2],
+            mirrorTint: 0x5ea89e,
+            deepColor: 0x0a2e30,
+            shallowColor: 0x1b6661,
+            opacity: 0.56,
+            waveSpeed: 0.68,
+            waveScale: 1.08,
+            foamStrength: 0.26,
+          }),
+        );
 
         addCloudRing(28, -1.1, 14, 2.2, 0x34d399, 0.18, -0.016);
         addBrazier(-4.2, -5.2, 1.0);
@@ -4005,11 +4228,26 @@ export class StageRenderer {
           addContactShadow(group, bx, bz, 1.2 * bs, 0.7, trackMat, 0.02);
         }
 
+        // Imperial sky-mirror reflecting moat ring encircling the marble dais
+        addWater(
+          createReflectingWaterPool({
+            geometry: new THREE.RingGeometry(6.8, 10.2, 56),
+            position: [0, -0.18, 0],
+            mirrorTint: 0x9aa8d0,
+            deepColor: 0x1e2b58,
+            shallowColor: 0x4b64a0,
+            opacity: 0.48,
+            waveSpeed: 0.42,
+            waveScale: 0.65,
+            foamStrength: 0.28,
+          }),
+        );
+
         // Sweeping Multi-Layered 3D Cloud Sea + High-Altitude Imperial Volumetric God-Ray Shafts!
         addCloudRing(15.5, -0.95, 22, 1.85, 0xfff8e7, 0.78, 0.022);
         addCloudRing(24.5, -0.55, 24, 2.65, 0xfef3c7, 0.72, -0.015);
         addCloudRing(36.0, 0.25, 20, 3.6, 0xf3e8ff, 0.62, 0.01);
-        addGodRayShafts(0xffe9a8, 0.24, [
+        addGodRayShafts(0xffe9a8, 0.11, [
           [-2.2, 5.8, -8.8, 3.8, 15.8, 0.1],
           [2.1, 6.1, -8.8, 3.8, 16.2, -0.08],
           [6.2, 5.6, -10.8, 4.6, 15.4, -0.2],
@@ -4084,6 +4322,7 @@ export class StageRenderer {
       cloudBands,
       risingBubbles,
       ambientParticles,
+      waters,
       geometries,
       materials,
       textures,

@@ -6,7 +6,7 @@ import {
   type MeshSpec,
   assertNever,
 } from '../types/game';
-import { addContactShadow, getPbrMaterialTextures } from './materials';
+import { addContactShadow, enhanceMaterialSssFresnel, getPbrMaterialTextures } from './materials';
 import { createStatusIndicators, statusToColor } from './sprites';
 
 export type UnitRigAnim = 'idle' | 'attack' | 'cast' | 'hurt' | 'ko' | 'phase_shift';
@@ -119,13 +119,13 @@ function getIronTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx !== null) {
-    ctx.fillStyle = '#383e47';
+    ctx.fillStyle = '#c4cdd9';
     ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = '#1b1f26';
+    ctx.strokeStyle = '#5a6370';
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, 120, 120);
     // Industrial brushed scratches
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 1;
     for (let i = 0; i < 18; i += 1) {
       const y = (i * 19) % 128;
@@ -134,7 +134,7 @@ function getIronTexture(): THREE.CanvasTexture {
       ctx.lineTo(120, (y + 7) % 128);
       ctx.stroke();
     }
-    ctx.fillStyle = '#7c8798';
+    ctx.fillStyle = '#eef2f7';
     const rivets = [14, 64, 114];
     for (const rx of rivets) {
       for (const ry of rivets) {
@@ -653,6 +653,76 @@ function buildBrickGolem(res: ResourceTracker, scale: number): ArticulatedParts 
   };
 }
 
+function createExtrudedHammerHeadGeometry(scale: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  // Authentic Soviet machinist hammer head: flat striking face + sloped wedge peen
+  shape.moveTo(-0.14 * scale, -0.055 * scale);
+  shape.lineTo(0.06 * scale, -0.055 * scale);
+  shape.lineTo(0.14 * scale, -0.03 * scale);
+  shape.lineTo(0.14 * scale, 0.03 * scale);
+  shape.lineTo(0.06 * scale, 0.055 * scale);
+  shape.lineTo(-0.14 * scale, 0.055 * scale);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.055 * scale,
+    bevelEnabled: true,
+    bevelThickness: 0.01 * scale,
+    bevelSize: 0.008 * scale,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
+
+function createExtrudedSickleBladeGeometry(scale: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  // Crisp sweeping crescent sickle blade tapering to a sharp tip + bolster heel
+  shape.moveTo(-0.18 * scale, 0.14 * scale);
+  shape.bezierCurveTo(
+    -0.02 * scale,
+    0.29 * scale,
+    0.24 * scale,
+    0.24 * scale,
+    0.22 * scale,
+    0.0 * scale,
+  );
+  shape.bezierCurveTo(
+    0.21 * scale,
+    -0.1 * scale,
+    0.11 * scale,
+    -0.17 * scale,
+    0.01 * scale,
+    -0.16 * scale,
+  );
+  shape.lineTo(-0.02 * scale, -0.1 * scale);
+  shape.bezierCurveTo(
+    0.08 * scale,
+    -0.11 * scale,
+    0.14 * scale,
+    -0.04 * scale,
+    0.13 * scale,
+    0.05 * scale,
+  );
+  shape.bezierCurveTo(
+    0.12 * scale,
+    0.17 * scale,
+    -0.02 * scale,
+    0.21 * scale,
+    -0.18 * scale,
+    0.14 * scale,
+  );
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.04 * scale,
+    bevelEnabled: true,
+    bevelThickness: 0.008 * scale,
+    bevelSize: 0.006 * scale,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
+
 function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
   const body = new THREE.Group();
   const head = new THREE.Group();
@@ -668,10 +738,12 @@ function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
       normalMap: metalPbr.normalMap,
       normalScale: new THREE.Vector2(1.05, 1.05),
       roughnessMap: metalPbr.roughnessMap,
-      color: 0x626d7d,
-      roughness: 0.32,
-      metalness: 0.9,
-      envMapIntensity: 1.68,
+      aoMap: metalPbr.aoMap,
+      aoMapIntensity: 0.45,
+      color: 0x7c8a9c,
+      roughness: 0.42,
+      metalness: 0.58,
+      envMapIntensity: 1.45,
     }),
   );
   const darkIronMat = res.mat(
@@ -679,10 +751,12 @@ function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
       normalMap: slatePbr.normalMap,
       normalScale: new THREE.Vector2(0.9, 0.9),
       roughnessMap: slatePbr.roughnessMap,
-      color: 0x222832,
-      roughness: 0.44,
-      metalness: 0.88,
-      envMapIntensity: 1.52,
+      aoMap: slatePbr.aoMap,
+      aoMapIntensity: 0.45,
+      color: 0x3b4452,
+      roughness: 0.52,
+      metalness: 0.52,
+      envMapIntensity: 1.32,
     }),
   );
   const crimsonArmorMat = res.mat(
@@ -691,50 +765,72 @@ function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
       normalMap: metalPbr.normalMap,
       normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: metalPbr.roughnessMap,
-      color: 0xb41b26,
-      roughness: 0.28,
-      metalness: 0.72,
-      clearcoat: 0.76,
-      clearcoatRoughness: 0.16,
-      envMapIntensity: 1.65,
+      aoMap: metalPbr.aoMap,
+      aoMapIntensity: 0.35,
+      color: 0xcc2834,
+      roughness: 0.4,
+      metalness: 0.34,
+      clearcoat: 0.46,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 1.42,
+    }),
+  );
+  enhanceMaterialSssFresnel(crimsonArmorMat, {
+    fresnelColor: 0xffd0c0,
+    fresnelStrength: 0.24,
+    fresnelPower: 3.6,
+  });
+  const enamelShieldMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x6b0c14,
+      roughness: 0.42,
+      metalness: 0.25,
+      envMapIntensity: 0.65,
     }),
   );
   const pistonChromeMat = res.mat(
     new THREE.MeshPhysicalMaterial({
       normalMap: metalPbr.normalMap,
       normalScale: new THREE.Vector2(0.42, 0.42),
-      color: 0xe6eef6,
-      roughness: 0.1,
-      metalness: 0.98,
-      clearcoat: 0.65,
-      envMapIntensity: 1.95,
+      color: 0xd8e2ed,
+      roughness: 0.16,
+      metalness: 0.96,
+      clearcoat: 0.48,
+      envMapIntensity: 1.25,
     }),
   );
   const redStarMat = res.mat(
     new THREE.MeshStandardMaterial({
-      color: 0xff2a2a,
-      emissive: 0xdc2626,
-      emissiveIntensity: 2.35,
-      roughness: 0.2,
-      metalness: 0.48,
+      color: 0xe62424,
+      emissive: 0x991b1b,
+      emissiveIntensity: 1.15,
+      roughness: 0.28,
+      metalness: 0.4,
     }),
   );
   const goldEmblemMat = res.mat(
     new THREE.MeshStandardMaterial({
-      color: 0xfde047,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 2.95,
-      roughness: 0.16,
-      metalness: 0.9,
-      envMapIntensity: 1.85,
+      color: 0xf6c93b,
+      emissive: 0x926006,
+      emissiveIntensity: 0.48,
+      roughness: 0.2,
+      metalness: 0.94,
+      envMapIntensity: 1.35,
     }),
   );
   const furnaceGlowMat = res.mat(
     new THREE.MeshStandardMaterial({
       color: 0xff6224,
-      emissive: 0xdc2626,
-      emissiveIntensity: 2.55,
-      roughness: 0.24,
+      emissive: 0xb91c1c,
+      emissiveIntensity: 1.25,
+      roughness: 0.3,
+    }),
+  );
+  const woodHandleMat = res.mat(
+    new THREE.MeshStandardMaterial({
+      color: 0x5c361d,
+      roughness: 0.78,
+      metalness: 0.05,
     }),
   );
 
@@ -815,54 +911,58 @@ function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
   backArmor.castShadow = true;
   body.add(backArmor);
 
-  // Recessed Chest Furnace Cavity with Glowing Golden Hammer & Sickle + Red Star Emblem!
-  const furnaceFrame = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.92, 0.86, 0.24)), darkIronMat);
+  // Recessed Dark-Crimson Enamel Chest Emblem with Beveled 3D Golden Hammer & Sickle!
+  const furnaceFrame = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.96, 0.9, 0.22)), darkIronMat);
   furnaceFrame.position.set(0, 1.96, 0.74);
   furnaceFrame.castShadow = true;
   body.add(furnaceFrame);
 
-  const furnaceBed = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.76, 0.7, 0.12)), furnaceGlowMat);
-  furnaceBed.position.set(0, 1.96, 0.81);
+  const furnaceRim = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.86, 0.8, 0.14)), goldEmblemMat);
+  furnaceRim.position.set(0, 1.96, 0.79);
+  body.add(furnaceRim);
+
+  const furnaceBed = new THREE.Mesh(res.geo(new THREE.BoxGeometry(0.76, 0.7, 0.12)), enamelShieldMat);
+  furnaceBed.position.set(0, 1.96, 0.82);
   body.add(furnaceBed);
 
   const emblemGroup = new THREE.Group();
-  emblemGroup.position.set(0, 1.96, 0.89);
+  emblemGroup.position.set(0, 1.96, 0.91);
 
-  // Radiant Red Star backing inside furnace core
+  // Subtle recessed Red Star behind the crisp gold emblem
   const coreStar = new THREE.Mesh(starGeoLarge, redStarMat);
-  coreStar.scale.set(1.18, 1.18, 0.7);
-  coreStar.position.z = -0.02;
+  coreStar.scale.set(1.05, 1.05, 0.45);
+  coreStar.position.z = -0.025;
   emblemGroup.add(coreStar);
 
-  // Sculpted 3D Golden Hammer (diagonal shaft + heavy mallet head)
+  // Beveled Extruded 3D Golden Hammer (diagonal shaft + tapered machinist head)
   const hammerGroup = new THREE.Group();
-  hammerGroup.rotation.z = 0.68;
+  hammerGroup.rotation.z = 0.72;
   const hammerShaft = new THREE.Mesh(
-    res.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.56, 8)),
+    res.geo(new THREE.CylinderGeometry(0.028, 0.032, 0.52, 8)),
     goldEmblemMat,
   );
-  hammerShaft.position.y = -0.03;
+  hammerShaft.position.y = -0.04;
   const hammerHead = new THREE.Mesh(
-    res.geo(new THREE.BoxGeometry(0.24, 0.1, 0.09)),
+    res.geo(createExtrudedHammerHeadGeometry(1.08)),
     goldEmblemMat,
   );
-  hammerHead.position.set(0.02, 0.22, 0);
+  hammerHead.position.set(0, 0.19, 0.01);
   hammerGroup.add(hammerShaft, hammerHead);
   emblemGroup.add(hammerGroup);
 
-  // Sculpted 3D Golden Sickle (sweeping crescent blade + grip handle)
+  // Beveled Extruded 3D Golden Sickle (sweeping tapered crescent blade + bolster + grip)
   const sickleGroup = new THREE.Group();
   const sickleBlade = new THREE.Mesh(
-    res.geo(new THREE.TorusGeometry(0.21, 0.036, 8, 22, Math.PI * 1.28)),
+    res.geo(createExtrudedSickleBladeGeometry(1.18)),
     goldEmblemMat,
   );
-  sickleBlade.position.set(0.03, 0.04, 0.02);
-  sickleBlade.rotation.z = -0.82;
+  sickleBlade.position.set(-0.02, 0.04, 0.025);
+  sickleBlade.rotation.z = -0.18;
   const sickleGrip = new THREE.Mesh(
-    res.geo(new THREE.CylinderGeometry(0.034, 0.042, 0.22, 8)),
+    res.geo(new THREE.CylinderGeometry(0.032, 0.04, 0.2, 8)),
     goldEmblemMat,
   );
-  sickleGrip.position.set(0.16, -0.17, 0.02);
+  sickleGrip.position.set(-0.08, -0.17, 0.025);
   sickleGrip.rotation.z = -0.68;
   sickleGroup.add(sickleBlade, sickleGrip);
   emblemGroup.add(sickleGroup);
@@ -996,6 +1096,60 @@ function buildIronIvan(res: ResourceTracker, scale: number): ArticulatedParts {
 
   buildSovietPistonArm(leftArm, -1);
   buildSovietPistonArm(rightArm, 1);
+
+  // Equip RIGHT hand with a massive forged Soviet Sledgehammer!
+  const heldHammer = new THREE.Group();
+  heldHammer.position.set(0.24, -1.25, 0.55);
+  heldHammer.rotation.set(0.45, -0.18, -0.16);
+  const hShaft = new THREE.Mesh(
+    res.geo(new THREE.CylinderGeometry(0.055, 0.065, 1.95, 10)),
+    woodHandleMat,
+  );
+  hShaft.position.y = 0.72;
+  hShaft.castShadow = true;
+  const hCollar = new THREE.Mesh(
+    res.geo(new THREE.CylinderGeometry(0.095, 0.095, 0.16, 10)),
+    goldEmblemMat,
+  );
+  hCollar.position.y = 1.48;
+  const hHead = new THREE.Mesh(
+    res.geo(createExtrudedHammerHeadGeometry(3.6)),
+    gunmetalMat,
+  );
+  hHead.position.set(0, 1.66, 0);
+  hHead.castShadow = true;
+  const hBand = new THREE.Mesh(
+    res.geo(new THREE.BoxGeometry(0.16, 0.42, 0.24)),
+    crimsonArmorMat,
+  );
+  hBand.position.set(0, 1.66, 0);
+  heldHammer.add(hShaft, hCollar, hHead, hBand);
+  rightArm.add(heldHammer);
+
+  // Equip LEFT hand with a fierce forged Crescent Industrial Sickle!
+  const heldSickle = new THREE.Group();
+  heldSickle.position.set(-0.24, -1.22, 0.52);
+  heldSickle.rotation.set(0.32, 0.28, 0.28);
+  const sGrip = new THREE.Mesh(
+    res.geo(new THREE.CylinderGeometry(0.06, 0.072, 0.72, 10)),
+    woodHandleMat,
+  );
+  sGrip.position.y = 0.2;
+  const sBolster = new THREE.Mesh(
+    res.geo(new THREE.CylinderGeometry(0.088, 0.088, 0.14, 10)),
+    goldEmblemMat,
+  );
+  sBolster.position.y = 0.56;
+  const sBlade = new THREE.Mesh(
+    res.geo(createExtrudedSickleBladeGeometry(3.4)),
+    pistonChromeMat,
+  );
+  sBlade.position.set(0.18, 1.05, 0);
+  sBlade.rotation.z = -0.32;
+  sBlade.castShadow = true;
+  heldSickle.add(sGrip, sBolster, sBlade);
+  leftArm.add(heldSickle);
+
   body.add(leftArm, rightArm);
 
   body.scale.setScalar(scale);
@@ -2173,6 +2327,14 @@ function buildBronzeSlime(res: ResourceTracker, scale: number): ArticulatedParts
       envMapIntensity: 2.05,
     }),
   );
+  enhanceMaterialSssFresnel(bronzeMat, {
+    sssColor: 0xf5b864,
+    sssStrength: 0.34,
+    sssPower: 2.8,
+    fresnelColor: 0xffe6b3,
+    fresnelStrength: 0.22,
+    fresnelPower: 3.4,
+  });
   const eyeWhiteMat = res.mat(
     new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.14, clearcoat: 0.9 }),
   );

@@ -152,7 +152,60 @@ class GameApp {
     this.save = loadSave();
     this.audio.setMuted(this.save.muted);
 
-    const qaEncounterId = new URLSearchParams(window.location.search).get('qa_encounter');
+    const params = new URLSearchParams(window.location.search);
+    const qaModelId = params.get('qa_model');
+    if (qaModelId !== null && qaModelId.length > 0) {
+      this.isQaMode = true;
+      this.stage.showModelGallery([qaModelId], true);
+      const label = el('div', 'qa-model-badge', `MODEL: ${qaModelId}`);
+      label.style.position = 'fixed';
+      label.style.bottom = '16px';
+      label.style.left = '50%';
+      label.style.transform = 'translateX(-50%)';
+      label.style.padding = '8px 18px';
+      label.style.background = 'rgba(15, 23, 42, 0.85)';
+      label.style.border = '2px solid #f5c451';
+      label.style.color = '#fef08a';
+      label.style.fontFamily = 'monospace';
+      label.style.fontSize = '16px';
+      label.style.fontWeight = '700';
+      label.style.letterSpacing = '1px';
+      label.style.pointerEvents = 'none';
+      this.uiRoot.appendChild(label);
+      return;
+    }
+
+    const qaGallery = params.get('qa_gallery');
+    if (qaGallery === '1' || qaGallery === '2') {
+      this.isQaMode = true;
+      const ids =
+        qaGallery === '1'
+          ? ['iron_ivan', 'fandom_amalgam', 'debate_chimera', 'bio_homunculus', 'moral_vector', 'brick_golem']
+          : ['cvs_construct', 'tribunal_drone', 'bronze_slime', 'doomscroll_wisp', 'spite_imp'];
+      this.stage.showModelGallery(ids, false);
+      const bar = el('div', 'qa-gallery-bar');
+      bar.style.position = 'fixed';
+      bar.style.bottom = '14px';
+      bar.style.left = '50%';
+      bar.style.transform = 'translateX(-50%)';
+      bar.style.display = 'flex';
+      bar.style.gap = '18px';
+      bar.style.padding = '8px 18px';
+      bar.style.background = 'rgba(15, 23, 42, 0.85)';
+      bar.style.border = '2px solid #f5c451';
+      bar.style.color = '#f8fafc';
+      bar.style.fontFamily = 'monospace';
+      bar.style.fontSize = '13px';
+      bar.style.fontWeight = '700';
+      bar.style.pointerEvents = 'none';
+      for (const id of ids) {
+        bar.appendChild(el('span', undefined, id));
+      }
+      this.uiRoot.appendChild(bar);
+      return;
+    }
+
+    const qaEncounterId = params.get('qa_encounter');
     if (qaEncounterId !== null && qaEncounterId in ENCOUNTERS) {
       this.isQaMode = true;
       this.save = buildQaSave(qaEncounterId, this.save.muted);
