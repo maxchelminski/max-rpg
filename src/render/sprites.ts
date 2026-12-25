@@ -82,38 +82,6 @@ const SOFT_AURA_FRAG = /* glsl */ `
   }
 `;
 
-// Subtle directional warm-sun / cool-sky silhouette rim glow grounding 2D standees inside the 3D HDR arena
-const SPRITE_RIM_FRAG = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uOpacity;
-  varying vec2 vUv;
-
-  void main() {
-    float centerA = texture2D(uMap, vUv).a;
-    vec2 stepUv = vec2(0.019, 0.014);
-    float neighborA = max(
-      max(texture2D(uMap, clamp(vUv + vec2(stepUv.x, 0.0), 0.0, 1.0)).a,
-          texture2D(uMap, clamp(vUv - vec2(stepUv.x, 0.0), 0.0, 1.0)).a),
-      max(texture2D(uMap, clamp(vUv + vec2(0.0, stepUv.y), 0.0, 1.0)).a,
-          texture2D(uMap, clamp(vUv - vec2(0.0, stepUv.y), 0.0, 1.0)).a)
-    );
-
-    // Rim hugs only the outer silhouette contour, never washing across faces inside the sprite
-    float rimMask = smoothstep(0.08, 0.75, neighborA) * (1.0 - smoothstep(0.18, 0.92, centerA));
-    float borderFade = (1.0 - smoothstep(0.86, 0.99, abs(vUv.x * 2.0 - 1.0))) *
-                       (1.0 - smoothstep(0.88, 0.99, abs(vUv.y * 2.0 - 1.0)));
-    float alpha = rimMask * borderFade * uOpacity;
-    if (alpha < 0.008) discard;
-
-    // Sunlit warm amber rim on upper-left (-X/+Y) vs cool sky-cerulean fill rim on lower-right
-    float sunAlign = clamp((1.0 - vUv.x) * 0.65 + vUv.y * 0.45, 0.0, 1.0);
-    vec3 coolRim = vec3(0.20, 0.31, 0.53);
-    vec3 warmRim = vec3(0.56, 0.42, 0.20);
-    vec3 rimCol = mix(coolRim, warmRim, smoothstep(0.25, 0.82, sunAlign));
-    gl_FragColor = vec4(rimCol, alpha);
-  }
-`;
-
 export function statusToColor(status: StatusKind): number {
   switch (status) {
     case 'charged':
@@ -1060,7 +1028,7 @@ export function createSpriteRig(
       map: portraitTex,
       color: PORTRAIT_BASE_TINT,
       transparent: true,
-      alphaTest: 0.08,
+      alphaTest: 0.32,
       roughness: 0.86,
       metalness: 0.0,
       envMapIntensity: 0.2,
@@ -1071,30 +1039,6 @@ export function createSpriteRig(
   const portraitPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(cardW, cardH)), portraitMat);
   portraitPlane.castShadow = true;
   cardRig.add(portraitPlane);
-
-  // Subtle warm/cool environmental rim contour matching the arena sun/sky direction
-  const uRimMap: THREE.IUniform<THREE.Texture> = { value: portraitTex };
-  const uRimOpacity: THREE.IUniform<number> = { value: 0.16 };
-  const rimMat = trackMat(
-    new THREE.ShaderMaterial({
-      vertexShader: SOFT_AURA_VERT,
-      fragmentShader: SPRITE_RIM_FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uMap: uRimMap,
-        uOpacity: uRimOpacity,
-      },
-    }),
-  );
-  const rimPlane = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(cardW * 1.045, cardH * 1.035)),
-    rimMat,
-  );
-  rimPlane.position.set(-0.022 * scale, 0.014 * scale, -0.018);
-  cardRig.add(rimPlane);
 
   // Stylized 3D golden / crimson fantasy hero frame (hidden automatically if full cutout sprite drops in!)
   const frameGroup = new THREE.Group();
@@ -1304,7 +1248,6 @@ export function createSpriteRig(
       currentTex = nextTex;
       portraitMat.map = nextTex;
       portraitMat.needsUpdate = true;
-      uRimMap.value = nextTex;
 
       if (nextTex !== portraitTex) {
         const dims = getTextureDimensions(nextTex);
@@ -1317,7 +1260,6 @@ export function createSpriteRig(
         const sx = (spriteW / cardW) * (team === 'enemy' ? -1 : 1);
         const sy = spriteH / cardH;
         portraitPlane.scale.set(sx, sy, 1);
-        rimPlane.scale.set(sx, sy, 1);
         baseLiftY = 0.04 + spriteH * 0.5;
         headHeightVal = 0.04 + spriteH + 0.16;
         statusIndicators.updateDimensions(baseLiftY, headHeightVal);
@@ -1385,7 +1327,6 @@ export function createSpriteRig(
         cardRig.scale.set(1, 1, 1);
         portraitMat.opacity = 1;
         portraitMat.color.setHex(PORTRAIT_BASE_TINT);
-        uRimOpacity.value = 0.52;
       }
     },
 
@@ -1446,7 +1387,6 @@ export function createSpriteRig(
         cardRig.rotation.set(0, 0, Math.sin(t * 1.4) * 0.02);
         portraitMat.opacity = 1;
         portraitMat.color.setHex(PORTRAIT_BASE_TINT);
-        uRimOpacity.value = 0.52;
         const shadowTighten = 1 - lift * 0.9;
         umbraMat.opacity = 0.82 * shadowTighten;
         penumbraMat.opacity = 0.48 * shadowTighten;
@@ -1531,7 +1471,6 @@ export function createSpriteRig(
             portraitMat.color.setRGB(0.93 - fall * 0.52, 0.91 - fall * 0.56, 0.88 - fall * 0.52);
             umbraMat.opacity = 0.82 * (1 - fall * 0.72);
             penumbraMat.opacity = 0.48 * (1 - fall * 0.72);
-            uRimOpacity.value = 0.52 * (1 - fall);
             pedestalMat.opacity = 0.12;
             statusMat.opacity = 0;
             uAuraOpacity.value = 0;
